@@ -1,8 +1,14 @@
 import Markdown from 'markdown-to-jsx';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { useToast } from '../components/Toast';
-import { usePageMeta } from '../lib/usePageMeta';
-import { BUILT_IN, excerptOf, fetchPost, slugify, type Post } from './posts';
+import { useScrollToHash } from '../lib/useScrollToHash';
+import { POSTS, type Post } from './posts';
+
+const slugify = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\w ]+/g, '')
+    .replace(/ +/g, '-');
 
 function CodeBlock(props: ComponentProps<'pre'>) {
   const ref = useRef<HTMLPreElement>(null);
@@ -29,19 +35,8 @@ function CodeBlock(props: ComponentProps<'pre'>) {
 const markdownOptions = { slugify, overrides: { pre: CodeBlock } };
 
 export default function BlogPostPage({ slug }: { slug: string }) {
-  const [post, setPost] = useState<Post | null | undefined>(() => BUILT_IN.find((p) => p.slug === slug));
-
-  useEffect(() => {
-    if (post !== undefined) return;
-    let current = true;
-    void fetchPost(slug).then((found) => current && setPost(found));
-    return () => {
-      current = false;
-    };
-  }, [post, slug]);
-
-  if (post === undefined) return <main id="content" className="shell min-h-screen pt-44 text-xl text-muted">Loading the post...</main>;
-  if (post === null) {
+  const post = POSTS.find((p) => p.slug === slug);
+  if (!post) {
     return (
       <main id="content" className="shell min-h-screen pt-44">
         <h1 className="heading">Can't find that post</h1>
@@ -57,11 +52,12 @@ function Article({ post }: { post: Post }) {
   const { toast, show } = useToast();
   const [active, setActive] = useState('');
   const headings = useMemo(
-    () => [...post.content.matchAll(/^##\s+(.+)$/gm)].map(([, text]) => ({ text, id: slugify(text) })),
+    // Lines starting with ## inside code blocks aren't headings.
+    () => [...post.content.replace(/^```[^]*?^```/gm, '').matchAll(/^##\s+(.+)$/gm)].map(([, text]) => ({ text, id: slugify(text) })),
     [post.content],
   );
 
-  usePageMeta(`${post.title} | Sumedh Bajracharya`, excerptOf(post, 160));
+  useScrollToHash();
 
   useEffect(() => {
     const observer = new IntersectionObserver(

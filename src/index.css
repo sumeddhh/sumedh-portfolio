@@ -129,6 +129,18 @@
   }
 }
 
+/* Faint doodles on the wall behind everything. They stay put while the page scrolls, like the tank does. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--line);
+  mask: url('./doodles.svg') 50% 0 / 100rem;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 /* Fixed header fades into the page instead of sitting on a panel. */
 .header-fade {
   background: linear-gradient(var(--page) 55%, transparent);

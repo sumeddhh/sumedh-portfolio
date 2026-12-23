@@ -1,28 +1,16 @@
-import { supabase } from '../lib/supabase';
-
 export interface Post {
-  /** Only posts stored in the database have one. */
-  id?: number;
   title: string;
   slug: string;
+  excerpt: string;
+  /** Markdown. */
   content: string;
   date: string;
   category: string;
   read_time: string;
-  image?: string;
-  excerpt?: string;
 }
 
-export const slugify = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^\w ]+/g, '')
-    .replace(/ +/g, '-');
-
-const summary = (post: Post, length: number) => post.content.replace(/[#*`]/g, '').slice(0, length).trim();
-export const excerptOf = (post: Post, length = 150) => post.excerpt || `${summary(post, length)}...`;
-
-export const BUILT_IN: Post[] = [
+/** Newest first. A new post also needs a line in public/sitemap.xml. */
+export const POSTS: Post[] = [
   {
     slug: 'software-development-nepal',
     title: 'Software Development in Nepal: What Has Changed and How to Hire',
@@ -116,33 +104,3 @@ The hardest part for frontend engineers right now is keeping things predictable 
 Always have a fallback UI. If a response fails validation, because of malformed JSON or the wrong schema for example, show something simpler instead of breaking the app.`,
   },
 ];
-
-// Without a limit, an unreachable database leaves the reader on a loading screen.
-const timeout = () => AbortSignal.timeout(6000);
-
-export async function fetchPosts(): Promise<Post[]> {
-  const { data, error } = await supabase.from('blogs').select('*').order('id', { ascending: false }).abortSignal(timeout());
-  return error || !data ? BUILT_IN : [...(data as Post[]), ...BUILT_IN];
-}
-
-export async function fetchPost(slug: string): Promise<Post | null> {
-  const { data, error } = await supabase.from('blogs').select('*').eq('slug', slug).abortSignal(timeout()).single();
-  return error || !data ? null : (data as Post);
-}
-
-type AdminRequest =
-  | { action: 'verify' }
-  | { action: 'insert'; blogData: Omit<Post, 'id'> }
-  | { action: 'update'; id: number; blogData: Omit<Post, 'id'> }
-  | { action: 'delete'; id: number };
-
-export async function blogAdmin(password: string, request: AdminRequest) {
-  const response = await fetch('/.netlify/functions/blog-admin', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-dev-password': password },
-    body: JSON.stringify(request),
-  });
-  const result = (await response.json()) as { data?: Post[]; error?: string };
-  if (!response.ok) throw new Error(result.error || 'Unknown error');
-  return result.data ?? [];
-}

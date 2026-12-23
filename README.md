@@ -11,13 +11,13 @@ npm install
 npm run dev
 ```
 
-Needs a `.env` with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, `TAVILY_API_KEY` and `BLOG_ADMIN_PASSWORD` (your own choice, for the blog editor). Without them the site still runs, but the AI chat, database posts and blog editor won't.
+The AI chat needs a `.env` with `GROQ_API_KEY`, and `TAVILY_API_KEY` if it should be able to search the web. Everything else runs without it.
 
 ## Where things are
 
-- `src/content.ts`: all the text for work, stack and experience
+- `src/content.ts`: all the text for work, stack and experience. The AI assistant reads it too
 - `src/sections`: the home page, one file per section
 - `src/aquarium`: the tank. `story.ts` holds what it looks like in each section, `timeline.ts` ties that to scroll
-- `src/blog`: blog list, article page and editor. The built-in posts are Markdown in `posts.ts`
-- `netlify/functions`: the AI chat and blog admin endpoints
+- `src/blog`: blog list and article page. The posts are Markdown in `posts.ts`
+- `netlify/functions`: the AI chat
 - `public/aquarium`: still images of the tank, for browsers without WebGL

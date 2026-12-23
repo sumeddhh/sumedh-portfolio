@@ -1,102 +1,69 @@
-import react from "@vitejs/plugin-react"
-import { defineConfig, loadEnv, type Plugin } from "vite"
-import { handler as chatHandler } from "./netlify/functions/chat"
-import { handler as blogAdminHandler } from "./netlify/functions/blog-admin"
+import react from '@vitejs/plugin-react';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import chat, { config as chatConfig } from './netlify/functions/chat';
+import { POSTS } from './src/blog/posts';
 
-function netlifyFunctionsDevMiddleware(): Plugin {
+const SITE = 'https://www.sumedhbajracharya.com.np';
+
+const BLOG_PAGES: Record<string, { title: string; description: string }> = {
+  '/blog': { title: 'Blog', description: 'Notes on software engineering, product architecture and AI by Sumedh Bajracharya.' },
+  ...Object.fromEntries(POSTS.map(({ slug, title, excerpt }) => [`/blog/${slug}`, { title, description: excerpt }])),
+};
+
+const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+
+/** The home page's HTML with a blog page's own title, description and address. */
+function describe(html: string, path: string) {
+  const page = BLOG_PAGES[path];
+  if (!page) return html;
+  const title = escape(`${page.title} | Sumedh Bajracharya`);
+  const description = escape(page.description);
+  return html
+    .replace(/(<title>)[^<]*/, (_, tag) => tag + title)
+    .replace(/(<meta\s+(?:property|name)="(?:og|twitter):title"\s+content=")[^"]*/g, (_, tag) => tag + title)
+    .replace(/(<meta\s+(?:property|name)="(?:(?:og|twitter):)?description"\s+content=")[^"]*/g, (_, tag) => tag + description)
+    .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, (_, tag) => tag + SITE + path);
+}
+
+/** Search engines and link previews read the HTML before any script runs, so every blog page gets its own file. */
+function blogPages(): Plugin {
   return {
-    name: "netlify-functions-dev-middleware",
-    apply: "serve",
-    configureServer(server) {
-      server.middlewares.use("/.netlify/functions/chat", async (req, res) => {
-        try {
-          const chunks: Uint8Array[] = []
-          for await (const chunk of req) {
-            if (typeof chunk === "string") {
-              chunks.push(Buffer.from(chunk))
-            } else {
-              chunks.push(chunk)
-            }
-          }
-
-          const body = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8")
-          const result = await chatHandler({
-            httpMethod: req.method,
-            body: body || undefined,
-          })
-
-          res.statusCode = result.statusCode ?? 200
-          const headers = result.headers ?? { "Content-Type": "application/json" }
-          Object.entries(headers).forEach(([key, value]) => {
-            if (value !== undefined) {
-              res.setHeader(key, value)
-            }
-          })
-          res.end(result.body ?? "")
-        } catch (error) {
-          console.error("Local chat middleware error:", error)
-          res.statusCode = 500
-          res.setHeader("Content-Type", "application/json")
-          res.end(JSON.stringify({ error: "Local middleware error" }))
-        }
-      })
-
-      server.middlewares.use("/.netlify/functions/blog-admin", async (req, res) => {
-        try {
-          const chunks: Uint8Array[] = []
-          for await (const chunk of req) {
-            if (typeof chunk === "string") {
-              chunks.push(Buffer.from(chunk))
-            } else {
-              chunks.push(chunk)
-            }
-          }
-
-          const body = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8")
-          const result = await blogAdminHandler({
-            httpMethod: req.method,
-            headers: req.headers as Record<string, string>,
-            body: body || undefined,
-          })
-
-          res.statusCode = result.statusCode ?? 200
-          const headers = result.headers ?? { "Content-Type": "application/json" }
-          Object.entries(headers).forEach(([key, value]) => {
-            if (value !== undefined) {
-              res.setHeader(key, value)
-            }
-          })
-          res.end(result.body ?? "")
-        } catch (error) {
-          console.error("Local blog-admin middleware error:", error)
-          res.statusCode = 500
-          res.setHeader("Content-Type", "application/json")
-          res.end(JSON.stringify({ error: "Local middleware error" }))
-        }
-      })
+    name: 'blog-pages',
+    enforce: 'post',
+    transformIndexHtml: (html, { originalUrl }) => (originalUrl ? describe(html, originalUrl.replace(/\/?([?#].*)?$/, '')) : html),
+    generateBundle(_, bundle) {
+      const index = bundle['index.html'];
+      if (index?.type !== 'asset') throw new Error('index.html is missing from the build');
+      for (const path of Object.keys(BLOG_PAGES)) {
+        this.emitFile({ type: 'asset', fileName: `${path.slice(1)}.html`, source: describe(String(index.source), path) });
+      }
     },
-  }
+  };
+}
+
+/** Runs the chat function in development, the way Netlify does on the live site. */
+function chatFunction(): Plugin {
+  return {
+    name: 'chat-function',
+    configureServer(server) {
+      server.middlewares.use(chatConfig.path, async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const body = chunks.length ? Buffer.concat(chunks) : undefined;
+        const response = await chat(new Request(`http://localhost${chatConfig.path}`, { method: req.method, body }));
+        res.statusCode = response.status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(await response.text());
+      });
+    },
+  };
 }
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "")
+  // The chat function reads its keys from process.env, which Vite doesn't fill from .env by itself.
+  const env = loadEnv(mode, process.cwd(), ['GROQ_', 'TAVILY_', 'VITE_']);
+  for (const [name, value] of Object.entries(env)) process.env[name] ??= value;
 
-  // Make server-side middleware able to read local .env values.
-  // Assigning undefined would store the text "undefined", so skip anything that isn't set.
-  const serverEnv = {
-    GROQ_API_KEY: env.GROQ_API_KEY ?? env.VITE_GROQ_API_KEY,
-    TAVILY_API_KEY: env.TAVILY_API_KEY ?? env.VITE_TAVILY_KEY,
-    VITE_SUPABASE_URL: env.VITE_SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
-    BLOG_ADMIN_PASSWORD: env.BLOG_ADMIN_PASSWORD,
-  }
-  for (const [name, value] of Object.entries(serverEnv)) {
-    if (value) process.env[name] ??= value
-  }
-
-  return {
-    base: '/',
-    plugins: [netlifyFunctionsDevMiddleware(), react()],
-  }
+  return { plugins: [chatFunction(), blogPages(), react()] };
 });

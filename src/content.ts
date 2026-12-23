@@ -1,6 +1,11 @@
 export const EMAIL = 'sumedhbajracharya07@gmail.com';
 export const LINKEDIN = 'https://np.linkedin.com/in/sumedh-bajracharya';
 
+/** Longest chat message, in characters. The chat box and the server both use it. */
+export const MAX_QUESTION = 500;
+
+// The AI assistant reads the lists below too, so a change here also changes what it knows.
+
 // Keep anything about Flockjay generic: no features, plans or customers.
 export const flockjay = {
   areas: [

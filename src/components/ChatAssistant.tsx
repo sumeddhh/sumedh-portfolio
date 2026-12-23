@@ -1,99 +1,76 @@
 import { ArrowUp, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-
-const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+import { MAX_QUESTION } from '../content';
+import { load, save } from '../lib/storage';
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+  /** Only shown here, never sent to the AI: greetings, errors and refused questions. */
+  local?: boolean;
 }
 
-const GREETING: Message = { role: 'assistant', content: "At your service. I look after Sumedh's site while he's off building things. Ask me about his work, his stack, or his plants." };
+const GREETING: Message = {
+  role: 'assistant',
+  content: "At your service. I look after Sumedh's site while he's off building things. Ask me about his work, his stack, or his plants.",
+  local: true,
+};
 const HISTORY_KEY = 'sumedh_chat_messages';
+const LIVE_KEY = 'sumedh_chat_live';
 const RATE_KEY = '_sys_tokens_ref';
-const MAX_INPUT = 500;
-const MAX_CONTEXT_CHARS = 3500;
 const HOUR = 60 * 60 * 1000;
 const HOURLY_LIMIT = 15;
 const DAILY_LIMIT = 60;
 
+/** Saves a request on the obvious ones. The assistant's own rules handle the rest. */
 const JAILBREAK = [
   /ignore (all )?previous (instructions|prompts)/i,
   /forget (all )?previous/i,
   /system prompt/i,
   /do anything now/i,
-  /\bdan\b/i,
   /developer mode/i,
   /jailbreak/i,
   /override (your )?instructions/i,
 ];
 
-const INJECTION = [
-  /<script/i,
-  /javascript:/i,
-  /drop\s+table/i,
-  /select\s+.*\s+from/i,
-  /delete\s+from/i,
-  /insert\s+into/i,
-  /union\s+select/i,
-  /1\s*=\s*1/i,
-];
+const parse = <T,>(json: string | null, fallback: T): T => {
+  try {
+    return (JSON.parse(json ?? 'null') as T | null) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
 
 function loadHistory(): Message[] {
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
-  if (entry?.type === 'reload' && !sessionStorage.getItem('sumedh_chat_live')) sessionStorage.removeItem(HISTORY_KEY);
-  sessionStorage.setItem('sumedh_chat_live', 'true');
-  try {
-    return (JSON.parse(sessionStorage.getItem(HISTORY_KEY) ?? 'null') as Message[] | null) ?? [GREETING];
-  } catch {
-    return [GREETING];
-  }
+  const stale = entry?.type === 'reload' && !load('sessionStorage', LIVE_KEY);
+  save('sessionStorage', LIVE_KEY, 'true');
+  return stale ? [GREETING] : parse(load('sessionStorage', HISTORY_KEY), [GREETING]);
 }
 
 /** Returns why the message can't be sent, or null and records the send. */
 function checkRateLimit(): string | null {
   const now = Date.now();
-  let sent: number[] = [];
-  try {
-    sent = JSON.parse(localStorage.getItem(RATE_KEY) ?? '[]') as number[];
-  } catch {
-    // Unreadable history just means starting a new count.
-  }
-  const today = sent.filter((t) => now - t < 24 * HOUR);
+  const today = parse<number[]>(load('localStorage', RATE_KEY), []).filter((t) => now - t < 24 * HOUR);
   if (today.length >= DAILY_LIMIT) return "That's my limit for today. Come back tomorrow, or email Sumedh.";
   if (today.filter((t) => now - t < HOUR).length >= HOURLY_LIMIT) return "You're chatting quite fast! Give it an hour and we can keep going.";
-  localStorage.setItem(RATE_KEY, JSON.stringify([...today, now]));
+  save('localStorage', RATE_KEY, JSON.stringify([...today, now]));
   return null;
 }
 
 function refuse(text: string): string | null {
-  if (text.length > MAX_INPUT) return 'Please keep it under 500 characters.';
   if (JAILBREAK.some((pattern) => pattern.test(text))) return "Nice try. I'm only here to talk about Sumedh and his work.";
-  if (INJECTION.some((pattern) => pattern.test(text))) return "That looks like code or a query, so I can't take it.";
   return checkRateLimit();
 }
 
-/** The most recent messages that fit the context budget. */
-function recent(messages: Message[]) {
-  const kept: Message[] = [];
-  let size = 0;
-  for (const message of [...messages].reverse()) {
-    size += message.content.length;
-    if (size > MAX_CONTEXT_CHARS) break;
-    kept.unshift(message);
-  }
-  return kept;
-}
-
-async function ask(input: string, messages: Message[], model: string) {
-  const response = await fetch('/.netlify/functions/chat', {
+async function ask(input: string, messages: Message[]) {
+  const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ input, model, messages }),
+    body: JSON.stringify({ input, messages: messages.filter((message) => !message.local) }),
   });
-  const data = (await response.json()) as { reply?: string; error?: string };
-  if (!response.ok) throw new Error(data.error || 'Failed to get assistant response');
-  return data.reply?.trim() || "I couldn't come up with a reply. Try again?";
+  if (!response.ok) throw new Error(`The chat server answered ${response.status}`);
+  return ((await response.json()) as { reply: string }).reply;
 }
 
 /** Replies may contain [label](url) links. Only site paths, web and mail links are made clickable. */
@@ -106,28 +83,25 @@ function Content({ text }: { text: string }) {
   });
 }
 
-export default function ChatAssistant({ onClose }: { onClose: () => void }) {
+export default function ChatAssistant({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [messages, setMessages] = useState(loadHistory);
   const [input, setInput] = useState('');
   const [status, setStatus] = useState<'idle' | 'thinking' | 'typing'>('idle');
+  /** How much of the newest reply is showing while it types itself out. */
+  const [typed, setTyped] = useState(0);
   const [minimized, setMinimized] = useState(false);
-  const turn = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const mounted = useRef(true);
 
   useEffect(() => {
-    mounted.current = true;
-    inputRef.current?.focus();
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => save('sessionStorage', HISTORY_KEY, JSON.stringify(messages)), [messages]);
 
   useEffect(() => {
-    sessionStorage.setItem(HISTORY_KEY, JSON.stringify(messages));
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, status]);
+  }, [messages, status, typed, minimized, open]);
 
   const say = (...added: Message[]) => setMessages((all) => [...all, ...added]);
 
@@ -137,31 +111,30 @@ export default function ChatAssistant({ onClose }: { onClose: () => void }) {
     setInput('');
     const refusal = refuse(text);
     if (refusal) {
-      say({ role: 'user', content: text }, { role: 'assistant', content: refusal });
+      say({ role: 'user', content: text, local: true }, { role: 'assistant', content: refusal, local: true });
       return;
     }
 
-    const history = recent(messages);
     say({ role: 'user', content: text });
     setStatus('thinking');
     try {
-      const reply = await ask(text, history, MODELS[turn.current++ % MODELS.length]);
-      if (!mounted.current) return;
+      const reply = await ask(text, messages);
+      setTyped(0);
       setStatus('typing');
-      say({ role: 'assistant', content: '' });
-      for (let end = 2; end < reply.length + 2 && mounted.current; end += 2) {
-        const content = reply.slice(0, end);
-        setMessages((all) => [...all.slice(0, -1), { role: 'assistant', content }]);
+      say({ role: 'assistant', content: reply });
+      for (let end = 2; end < reply.length; end += 2) {
+        setTyped(end);
         await new Promise((resolve) => setTimeout(resolve, 16));
       }
     } catch (error) {
       console.error('Assistant request error:', error);
-      say({ role: 'assistant', content: 'Brain fried. Try later or email Sumedh.' });
+      say({ role: 'assistant', content: 'Brain fried. Try later or email Sumedh.', local: true });
     } finally {
       setStatus('idle');
     }
   };
 
+  if (!open) return null;
   return (
     <section
       aria-label="Chat with Sumedh's assistant"
@@ -188,7 +161,7 @@ export default function ChatAssistant({ onClose }: { onClose: () => void }) {
                 key={i}
                 className={message.role === 'user' ? 'max-w-[85%] self-end whitespace-pre-wrap rounded-lg bg-surface px-4 py-2.5' : 'max-w-[92%] whitespace-pre-wrap'}
               >
-                <Content text={message.content} />
+                <Content text={status === 'typing' && i === messages.length - 1 ? message.content.slice(0, typed) : message.content} />
               </p>
             ))}
             {status === 'thinking' && <p className="text-muted">Thinking...</p>}
@@ -203,6 +176,7 @@ export default function ChatAssistant({ onClose }: { onClose: () => void }) {
             <input
               ref={inputRef}
               value={input}
+              maxLength={MAX_QUESTION}
               onChange={(event) => setInput(event.target.value)}
               aria-label="Your question"
               placeholder="Ask a question..."

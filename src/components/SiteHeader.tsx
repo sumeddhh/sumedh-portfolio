@@ -18,11 +18,16 @@ export function SiteHeader() {
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setMenuOpen(false);
+    // Rotating a phone can bring back the full header, which has no button to close this.
+    const wide = window.matchMedia('(min-width: 768px)');
+    const onWide = () => setMenuOpen(false);
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
+    wide.addEventListener('change', onWide);
     return () => {
       document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
+      wide.removeEventListener('change', onWide);
     };
   }, [menuOpen]);
 

@@ -1,8 +1,9 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import Aquarium from './aquarium/Aquarium';
 import { FeedButton } from './components/FeedButton';
+import { useScrollToHash } from './lib/useScrollToHash';
 import { About } from './sections/About';
 import { Contact } from './sections/Contact';
 import { Experience } from './sections/Experience';
@@ -28,11 +29,7 @@ export default function HomePage() {
     return () => media.revert();
   }, []);
 
-  useEffect(() => {
-    // Sections only exist once React has rendered, so honour links like /#work here.
-    const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
-    if (target) target.scrollIntoView({ behavior: 'instant' });
-  }, []);
+  useScrollToHash();
 
   return (
     <>
