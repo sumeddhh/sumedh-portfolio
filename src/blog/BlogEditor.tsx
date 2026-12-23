@@ -43,21 +43,22 @@ export function SignIn({ onClose, onSignIn }: { onClose: () => void; onSignIn: (
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  // A quick local check for typos. The server does the real one on every request.
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const now = new Date();
-    const expected = `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_blog`;
-    if (password === expected) onSignIn(password);
-    else setError('Wrong key');
+    try {
+      await blogAdmin(password, { action: 'verify' });
+      onSignIn(password);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Couldn't sign in");
+    }
   };
 
   return (
     <Dialog title="Sign in to write" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <label className="block">
-          <span className="mb-2 block text-muted">Access key</span>
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="field" autoFocus />
+          <span className="mb-2 block text-muted">Password</span>
+          <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="field" autoFocus />
         </label>
         {error && <p role="alert" className="text-danger">{error}</p>}
         <button type="submit" className="btn-solid w-full">Continue</button>

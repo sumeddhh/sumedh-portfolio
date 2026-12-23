@@ -131,6 +131,7 @@ export async function fetchPost(slug: string): Promise<Post | null> {
 }
 
 type AdminRequest =
+  | { action: 'verify' }
   | { action: 'insert'; blogData: Omit<Post, 'id'> }
   | { action: 'update'; id: number; blogData: Omit<Post, 'id'> }
   | { action: 'delete'; id: number };

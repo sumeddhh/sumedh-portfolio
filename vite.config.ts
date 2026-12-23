@@ -83,9 +83,17 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "")
 
   // Make server-side middleware able to read local .env values.
-  process.env.GROQ_API_KEY ??= env.GROQ_API_KEY ?? env.VITE_GROQ_API_KEY
-  process.env.TAVILY_API_KEY ??= env.TAVILY_API_KEY ?? env.VITE_TAVILY_KEY
-  process.env.SUPABASE_SERVICE_ROLE_KEY ??= env.SUPABASE_SERVICE_ROLE_KEY
+  // Assigning undefined would store the text "undefined", so skip anything that isn't set.
+  const serverEnv = {
+    GROQ_API_KEY: env.GROQ_API_KEY ?? env.VITE_GROQ_API_KEY,
+    TAVILY_API_KEY: env.TAVILY_API_KEY ?? env.VITE_TAVILY_KEY,
+    VITE_SUPABASE_URL: env.VITE_SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+    BLOG_ADMIN_PASSWORD: env.BLOG_ADMIN_PASSWORD,
+  }
+  for (const [name, value] of Object.entries(serverEnv)) {
+    if (value) process.env[name] ??= value
+  }
 
   return {
     base: '/',

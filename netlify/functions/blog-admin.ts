@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 interface NetlifyEvent {
@@ -6,34 +7,10 @@ interface NetlifyEvent {
   body?: string | null;
 }
 
-const getExpectedPasswords = () => {
-  const expectedList: string[] = [];
-  const now = new Date();
+const digest = (text: string) => createHash('sha256').update(text).digest();
 
-  // 1. Server Local Time
-  const mmServer = String(now.getMonth() + 1).padStart(2, '0');
-  const ddServer = String(now.getDate()).padStart(2, '0');
-  expectedList.push(`${mmServer}${ddServer}_blog`);
-
-  // 2. Asia/Kathmandu Time (UTC+5:45)
-  try {
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Kathmandu',
-      month: 'numeric',
-      day: 'numeric'
-    });
-    const parts = formatter.formatToParts(now);
-    const mmK = String(parts.find(p => p.type === 'month')?.value || '').padStart(2, '0');
-    const ddK = String(parts.find(p => p.type === 'day')?.value || '').padStart(2, '0');
-    if (mmK && ddK) {
-      expectedList.push(`${mmK}${ddK}_blog`);
-    }
-  } catch (e) {
-    console.error('Error formatting Kathmandu time:', e);
-  }
-
-  return Array.from(new Set(expectedList));
-};
+// Hashing first gives equal lengths, which timingSafeEqual needs.
+const isPassword = (given: string, expected: string) => timingSafeEqual(digest(given), digest(expected));
 
 export const handler = async (event: NetlifyEvent) => {
   // Only allow POST requests
@@ -45,39 +22,47 @@ export const handler = async (event: NetlifyEvent) => {
     };
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
-  // Use SUPABASE_SERVICE_ROLE_KEY to bypass RLS securely on the server
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
+  const expected = process.env.BLOG_ADMIN_PASSWORD;
+  if (!expected) {
     return {
       statusCode: 500,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: 'Missing Supabase server-side configuration' })
+      body: JSON.stringify({ error: 'BLOG_ADMIN_PASSWORD is not set on the server' })
+    };
+  }
+
+  if (!isPassword(event.headers?.['x-dev-password'] ?? '', expected)) {
+    return {
+      statusCode: 403,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ error: 'Wrong password' })
     };
   }
 
   try {
-    const password = event.headers?.['x-dev-password'] || '';
-    if (!password) {
-      return {
-        statusCode: 401,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ error: 'Unauthorized: Missing developer password' })
-      };
-    }
-
-    const expectedPasswords = getExpectedPasswords();
-    if (!expectedPasswords.includes(password)) {
-      return {
-        statusCode: 403,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ error: 'Forbidden: Invalid developer password' })
-      };
-    }
-
     const payload = event.body ? JSON.parse(event.body) : {};
     const { action, id, blogData } = payload;
+
+    // Sign-in only needs to know the password was right.
+    if (action === 'verify') {
+      return {
+        statusCode: 200,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: [] })
+      };
+    }
+
+    const supabaseUrl = process.env.VITE_SUPABASE_URL;
+    // Use SUPABASE_SERVICE_ROLE_KEY to bypass RLS securely on the server
+    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !supabaseServiceKey) {
+      return {
+        statusCode: 500,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'Missing Supabase server-side configuration' })
+      };
+    }
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey, {
       auth: {
