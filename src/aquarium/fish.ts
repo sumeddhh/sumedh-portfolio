@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { seeded, smoothstep } from './random';
+import { patch, type Uniforms } from './shaders';
+import { INNER } from './tank';
+import { FULL } from './water';
+
+/** Ember tetra, nose along +X, one unit long. */
+function fishGeometry() {
+  const rings = 16;
+  const sides = 10;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const index: number[] = [];
+  const back = new THREE.Color('#a83410');
+  const flank = new THREE.Color('#ea5f1c');
+  const belly = new THREE.Color('#f6b27a');
+  const color = new THREE.Color();
+  const push = (geometry: THREE.BufferGeometry, hex: THREE.ColorRepresentation) => {
+    const c = new THREE.Color(hex);
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count }, () => c.toArray()).flat(), 3));
+    return geometry;
+  };
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    const x = 0.5 - t * 0.78;
+    const height = Math.sin(Math.PI * t ** 0.62) * 0.155 * (1 - t * 0.35) + 0.022 * t;
+    for (let j = 0; j <= sides; j++) {
+      const a = (j / sides) * Math.PI * 2;
+      const up = Math.cos(a);
+      positions.push(x, up * height, Math.sin(a) * height * 0.48);
+      color.copy(flank);
+      if (up > 0) color.lerp(back, up * 0.85);
+      else color.lerp(belly, -up * 0.8);
+      color.toArray(colors, colors.length);
+      if (i < rings && j < sides) {
+        const v = i * (sides + 1) + j;
+        index.push(v, v + 1, v + sides + 1, v + 1, v + sides + 2, v + sides + 1);
+      }
+    }
+  }
+  const body = new THREE.BufferGeometry();
+  body.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  body.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  body.setIndex(index);
+  body.computeVertexNormals();
+
+  const fin = (points: [number, number][]) => {
+    const geometry = new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))));
+    geometry.deleteAttribute('uv');
+    return push(geometry, '#d9541f');
+  };
+  const eye = (z: number, r: number, hex: string) => {
+    const geometry = new THREE.SphereGeometry(r, 8, 6).translate(0.36, 0.032, z);
+    geometry.deleteAttribute('uv');
+    return push(geometry, hex);
+  };
+  return mergeGeometries([
+    body,
+    fin([[-0.26, 0.02], [-0.5, 0.15], [-0.43, 0], [-0.5, -0.15], [-0.26, -0.02]]),
+    fin([[0.06, 0.13], [-0.06, 0.25], [-0.14, 0.09]]),
+    fin([[-0.02, -0.12], [-0.13, -0.21], [-0.22, -0.05]]),
+    eye(0.047, 0.027, '#f4ead6'), eye(-0.047, 0.027, '#f4ead6'),
+    eye(0.062, 0.017, '#15120f'), eye(-0.062, 0.017, '#15120f'),
+  ]);
+}
+
+interface Fish {
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  wander: number;
+  size: number;
+}
+
+export function createFish(uniforms: Uniforms, count: number) {
+  const random = seeded(301);
+  const geometry = fishGeometry();
+  const seeds = new Float32Array(count).map(() => random());
+  geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+  const material = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }), uniforms, {
+    key: 'fish',
+    vertexHead: 'attribute float aSeed;',
+    vertex: /* glsl */ `
+      float back = smoothstep(0.35, -0.5, position.x);
+      transformed.z += sin(uTime * (8.0 + aSeed * 3.0) + position.x * 5.0 + aSeed * 40.0) * 0.085 * back * back;
+    `,
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+
+  const school: Fish[] = Array.from({ length: count }, () => ({
+    position: new THREE.Vector3(-0.2 + (random() - 0.5) * 1.6, 1.2 + (random() - 0.5) * 0.5, 0.35 + (random() - 0.5) * 0.6),
+    velocity: new THREE.Vector3(random() - 0.5, 0, (random() - 0.5) * 0.4).multiplyScalar(0.3),
+    wander: random() * 100,
+    size: 0.17 + random() * 0.05,
+  }));
+
+  const goal = new THREE.Vector3();
+  const steer = new THREE.Vector3();
+  const away = new THREE.Vector3();
+  const heading = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const basis = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const bound = { x: INNER.w / 2 - 0.22, z: INNER.d / 2 - 0.16 };
+
+  return {
+    group: mesh,
+    /** `lure` is a point in the tank the school gets curious about, or null. */
+    update(amount: number, dt: number, time: number, lure: THREE.Vector3 | null) {
+      mesh.visible = amount > 0.001;
+      if (!mesh.visible) return;
+      goal.set(Math.sin(time * 0.17) * 1.1, 1.22 + Math.sin(time * 0.23) * 0.26, 0.38 + Math.cos(time * 0.13) * 0.22);
+      if (lure) goal.lerp(lure, 0.75);
+
+      school.forEach((fish, i) => {
+        const { position, velocity } = fish;
+        steer.copy(goal).sub(position).multiplyScalar(0.16);
+        steer.x += Math.sin(time * 0.5 + fish.wander) * 0.16;
+        steer.y += Math.sin(time * 0.37 + fish.wander * 1.7) * 0.07;
+        steer.z += Math.cos(time * 0.43 + fish.wander * 0.6) * 0.09;
+        for (let j = 0; j < school.length; j++) {
+          if (j === i) continue;
+          away.copy(position).sub(school[j].position);
+          const gap = away.length();
+          if (gap < 0.34 && gap > 0) steer.addScaledVector(away, ((0.34 - gap) / gap) * 1.7);
+        }
+        // Turn before the glass, and stay above the stones.
+        steer.x -= Math.max(0, Math.abs(position.x) - bound.x + 0.3) * Math.sign(position.x) * 3;
+        steer.z -= Math.max(0, Math.abs(position.z) - bound.z + 0.2) * Math.sign(position.z) * 3;
+        steer.y += Math.max(0, 0.92 - position.y) * 2 - Math.max(0, position.y - (FULL - 0.24)) * 3;
+        velocity.addScaledVector(steer, dt);
+        velocity.y *= 1 - dt * 1.4;
+        const speed = velocity.length();
+        velocity.multiplyScalar(THREE.MathUtils.clamp(speed, 0.1, 0.44) / Math.max(speed, 1e-4));
+        position.addScaledVector(velocity, dt);
+        position.x = THREE.MathUtils.clamp(position.x, -bound.x, bound.x);
+        position.z = THREE.MathUtils.clamp(position.z, -bound.z, bound.z);
+        position.y = THREE.MathUtils.clamp(position.y, 0.75, FULL - 0.12);
+
+        heading.copy(velocity).normalize();
+        side.crossVectors(heading, up.set(0, 1, 0)).normalize();
+        up.crossVectors(side, heading);
+        basis.makeBasis(heading, up, side);
+        const s = fish.size * smoothstep((i / count) * 0.6, (i / count) * 0.6 + 0.4, amount);
+        matrix.compose(position, quaternion.setFromRotationMatrix(basis), scale.setScalar(Math.max(s, 0.0001)));
+        mesh.setMatrixAt(i, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}

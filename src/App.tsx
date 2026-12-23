@@ -1,52 +1,29 @@
-import { gsap } from 'gsap';
-import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { useEffect, useState } from 'react';
-import ProgressIndicator from './components/ProgressIndicator';
-import { useSectionNavigation } from './hooks/useSectionNavigation';
-import AboutSection from './sections/AboutSection';
-import CapabilitiesSection from './sections/CapabilitiesSection';
-import ContactSection from './sections/ContactSection';
-import ExperienceSection from './sections/ExperienceSection';
-import HeroSection from './sections/HeroSection';
-import SelectedWorkSection from './sections/SelectedWorkSection';
-import './App.css';
+import { lazy, Suspense } from 'react';
+import { SiteShell } from './components/SiteShell';
+import HomePage from './HomePage';
 
-gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+const BlogListPage = lazy(() => import('./blog/BlogListPage'));
+const BlogPostPage = lazy(() => import('./blog/BlogPostPage'));
 
-function App() {
-  const [toast, setToast] = useState('');
-
-  useSectionNavigation();
-
-  useEffect(() => {
-    if (!toast) return;
-    const handle = window.setTimeout(() => setToast(''), 3000);
-    return () => window.clearTimeout(handle);
-  }, [toast]);
-
-  return (
-    <div className="relative bg-[#050505] min-h-screen">
-      <div className="grain-overlay" />
-
-      <main className="relative">
-        <HeroSection />
-        <AboutSection />
-        <SelectedWorkSection />
-        <CapabilitiesSection />
-        <ExperienceSection />
-        <ContactSection setToast={setToast} />
-      </main>
-
-      <ProgressIndicator />
-
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[9999] rounded-md border border-white/20 bg-black/85 px-4 py-2 font-mono text-[11px] uppercase tracking-widest text-[#B9FF2C] shadow-lg animate-in fade-in slide-in-from-bottom-2">
-          {toast}
-        </div>
-      )}
-    </div>
-  );
+// This article used to live at the top level, and search engines still know that address.
+if (window.location.pathname.startsWith('/software-development-nepal')) {
+  window.history.replaceState(null, '', '/blog/software-development-nepal');
 }
 
-export default App;
+const path = window.location.pathname.replace(/\/+$/, '') || '/';
+
+function Page() {
+  if (path === '/blog') return <BlogListPage />;
+  if (path.startsWith('/blog/')) return <BlogPostPage slug={path.slice('/blog/'.length)} />;
+  return <HomePage />;
+}
+
+export default function App() {
+  return (
+    <SiteShell>
+      <Suspense fallback={<div className="min-h-screen" />}>
+        <Page />
+      </Suspense>
+    </SiteShell>
+  );
+}

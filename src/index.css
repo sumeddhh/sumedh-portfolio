@@ -1,189 +1,199 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import '@fontsource-variable/hanken-grotesk';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 0 0% 2%;
-    --foreground: 0 0% 96%;
-    --card: 0 0% 4.5%;
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 4.5%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 82 100% 58%;
-    --primary-foreground: 0 0% 2%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 65%;
-    --accent: 82 100% 58%;
-    --accent-foreground: 0 0% 2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 15%;
-    --input: 0 0% 15%;
-    --ring: 82 100% 58%;
-    --radius: 0.625rem;
-  }
+/* Registered as colours so the whole palette can fade when the lights change. */
+@property --page { syntax: '<color>'; inherits: true; initial-value: #f7f7f2; }
+@property --surface { syntax: '<color>'; inherits: true; initial-value: #eeefe9; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #202822; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #657068; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #3e7055; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #dde2da; }
+
+:root {
+  --page: #f7f7f2;
+  --surface: #eeefe9;
+  --ink: #202822;
+  --muted: #657068;
+  --accent: #3e7055;
+  --line: #dde2da;
+  --danger: #a33a2c;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --page: #111714;
+  --surface: #1b2420;
+  --ink: #e9ede7;
+  --muted: #9daea2;
+  --accent: #a5cda9;
+  --line: #303d35;
+  --danger: #ef9a8c;
+  color-scheme: dark;
+}
+
+/* Only while switching, so page load doesn't fade. */
+:root[data-switching] {
+  transition: --page 0.9s ease, --surface 0.9s ease, --ink 0.9s ease, --muted 0.9s ease, --accent 0.9s ease, --line 0.9s ease;
+}
+
+/* Hover transitions would chase the fading colours and lag behind the page. */
+:root[data-switching] * {
+  transition: none !important;
 }
 
 @layer base {
   * {
-    @apply border-border;
+    border-color: var(--line);
   }
-  
+
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
   }
-  
+
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: 'Inter', sans-serif;
+    @apply bg-page font-sans text-ink antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.65;
     overflow-x: clip;
   }
-}
 
-/* Typography */
-.font-display {
-  font-family: 'Space Grotesk', sans-serif;
-}
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
 
-.font-mono {
-  font-family: 'IBM Plex Mono', monospace;
-}
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
 
-/* Grain overlay */
-.grain-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.04;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-}
+  ::selection {
+    background: var(--accent);
+    color: var(--page);
+  }
 
-/* Window frame */
-.window-frame {
-  border: 1px solid rgba(245, 245, 245, 0.12);
-  border-radius: 18px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
-  position: relative;
-}
-
-
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #050505;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #444;
-}
-
-/* Button styles */
-.btn-primary {
-  @apply bg-[#B9FF2C] text-black font-medium px-6 py-3 rounded-full transition-all duration-200;
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px) scale(1.02);
-}
-
-.btn-primary:active {
-  transform: translateY(1px);
-}
-
-.btn-secondary {
-  @apply border border-white/20 text-white font-medium px-6 py-3 rounded-full transition-all duration-200;
-}
-
-.btn-secondary:hover {
-  @apply border-white/40 bg-white/5;
-  transform: translateY(-2px);
-}
-
-/* Tag pills */
-.tag-pill {
-  @apply px-3 py-1 text-xs font-mono uppercase tracking-widest bg-white/10 text-white/80 rounded-full;
-}
-
-.section-pinned {
-  @apply w-full min-h-screen relative py-20 flex items-center justify-center;
-}
-
-/* Image treatment */
-.img-mono {
-  filter: grayscale(100%) contrast(1.1);
-}
-
-/* Text gradient overlay for cards */
-.card-gradient {
-  background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 40%, transparent 100%);
-}
-
-/* Hairline decorations */
-/* Link underline animation */
-.link-underline {
-  position: relative;
-}
-
-.link-underline::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 100%;
-  height: 1px;
-  background: currentColor;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.3s ease;
-}
-
-.link-underline:hover::after {
-  transform: scaleX(1);
-}
-
-/* Availability dot pulse */
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.pulse-dot {
-  animation: pulse-dot 2s ease-in-out infinite;
-}
-
-/* Smooth transitions for GSAP */
-.gsap-element {
-  will-change: transform, opacity;
-}
-
-/* Mobile Blog Stacking */
-.blog-stack-wrapper {
-  transform: scale(var(--card-scale, 1));
-  transform-origin: top center;
-  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@media (min-width: 768px) {
-  .blog-stack-wrapper {
-    transform: none !important;
-    margin-top: 0 !important;
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: 2px;
   }
 }
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-page px-6 md:px-12 xl:px-20;
+  }
+
+  .heading {
+    @apply font-semibold tracking-display;
+    font-size: clamp(2rem, 3.4vw, 3rem);
+    line-height: 1.1;
+  }
+
+  .meta {
+    @apply text-muted;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-5 font-medium transition-colors duration-200;
+    font-size: 1rem;
+  }
+
+  .btn-solid {
+    @apply btn bg-ink text-page hover:bg-accent;
+  }
+
+  .btn-quiet {
+    @apply btn bg-surface text-ink hover:bg-line;
+  }
+
+  .link {
+    @apply font-medium text-ink underline decoration-line decoration-1 underline-offset-4 transition-colors duration-200 hover:text-accent hover:decoration-accent;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink transition-colors duration-200 hover:bg-surface;
+    outline-offset: -2px;
+  }
+
+  .field {
+    @apply w-full border border-line bg-page px-4 py-3 text-ink placeholder:text-muted;
+    border-radius: 0.375rem;
+  }
+}
+
+/* Fixed header fades into the page instead of sitting on a panel. */
+.header-fade {
+  background: linear-gradient(var(--page) 55%, transparent);
+}
+
+/* The tank's shadow would otherwise stop dead at the slot's edge. */
+.tank-slot {
+  mask-image: linear-gradient(#000 90%, transparent);
+}
+
+.still {
+  mask-image: linear-gradient(#000 88%, transparent), linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-composite: intersect;
+}
+
+/* Project sketches act out what the product does on hover. */
+.sketch g,
+.sketch rect {
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+}
+
+@media (hover: hover) {
+  .arrive { opacity: 0; transform: translateY(8px); }
+  .project:hover .arrive { opacity: 1; transform: none; }
+  .project:hover .nudge-right { transform: translate(56px, 0); }
+  .project:hover .mask-dots { opacity: 0.35; }
+  .project:hover .scroll-up { transform: translateY(-62px); }
+  .project:hover .scroll-thumb { transform: translateY(18px); }
+}
+
+.chat-panel {
+  animation: chat-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes chat-in {
+  from { opacity: 0; transform: translateY(1.5rem); }
+}
+
+/* Articles */
+.article > div > * + * { margin-top: 1.5rem; }
+.article h2 { @apply mt-14 scroll-mt-28 text-2xl font-semibold tracking-tight md:text-[1.75rem]; }
+.article h2:first-child { margin-top: 0; }
+.article h3 { @apply mt-8 text-lg font-semibold; }
+.article h3 + p { margin-top: 0.5rem; }
+.article p, .article li { font-size: 1.125rem; line-height: 1.75; }
+.article ul { list-style: disc; padding-left: 1.25rem; }
+.article ol { list-style: decimal; padding-left: 1.25rem; }
+.article li + li { margin-top: 0.5rem; }
+.article a { @apply link; }
+.article blockquote { @apply border-l border-line pl-6 text-muted; }
+.article blockquote p { font-size: inherit; line-height: inherit; }
+.article :not(pre) > code { @apply rounded bg-surface px-1.5 py-0.5 font-mono; font-size: 0.875em; }
+.article img { @apply w-full; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.theme-dark { display: none; }
+[data-theme='dark'] .theme-dark { display: block; }
+[data-theme='dark'] .theme-light { display: none; }

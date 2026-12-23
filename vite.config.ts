@@ -1,7 +1,5 @@
-import path from "path"
 import react from "@vitejs/plugin-react"
 import { defineConfig, loadEnv, type Plugin } from "vite"
-import { inspectAttr } from 'kimi-plugin-inspect-react'
 import { handler as chatHandler } from "./netlify/functions/chat"
 import { handler as blogAdminHandler } from "./netlify/functions/blog-admin"
 
@@ -91,11 +89,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: '/',
-    plugins: [netlifyFunctionsDevMiddleware(), inspectAttr(), react()],
-    resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "./src"),
-      },
-    },
+    plugins: [netlifyFunctionsDevMiddleware(), react()],
   }
 });
