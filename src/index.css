@@ -1,4 +1,5 @@
 @import '@fontsource-variable/hanken-grotesk';
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
 
 @tailwind base;
 @tailwind components;
@@ -63,6 +64,7 @@
   }
 
   h1, h2, h3 {
+    @apply font-display;
     text-wrap: balance;
   }
 
@@ -91,8 +93,8 @@
 
   .heading {
     @apply font-semibold tracking-display;
-    font-size: clamp(2rem, 3.4vw, 3rem);
-    line-height: 1.1;
+    font-size: clamp(2.25rem, 4vw, 3.75rem);
+    line-height: 1.05;
   }
 
   .meta {
@@ -135,10 +137,15 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--line);
+  background: var(--muted);
   mask: url('./doodles.svg') 50% 0 / 100rem;
-  opacity: 0.6;
+  opacity: 0.2;
+  transition: opacity 0.9s ease;
   pointer-events: none;
+}
+
+[data-theme='dark'] body::before {
+  opacity: 0.055;
 }
 
 /* Fixed header fades into the page instead of sitting on a panel. */
@@ -239,19 +246,23 @@ html:not(:has([data-tank])) .feed {
   mask-composite: intersect;
 }
 
-/* Project sketches act out what the product does on hover. */
-.sketch g,
-.sketch rect {
+/* Project posters keep their own colours in both themes, and act out what the product does on hover. */
+[data-theme='dark'] .poster {
+  filter: brightness(0.86);
+}
+
+.poster g {
   transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
 }
 
 @media (hover: hover) {
-  .arrive { opacity: 0; transform: translateY(8px); }
+  .arrive { opacity: 0; transform: translateY(10px); }
   .project:hover .arrive { opacity: 1; transform: none; }
-  .project:hover .nudge-right { transform: translate(56px, 0); }
-  .project:hover .mask-dots { opacity: 0.35; }
-  .project:hover .scroll-up { transform: translateY(-62px); }
-  .project:hover .scroll-thumb { transform: translateY(18px); }
+  .project:hover .leave { opacity: 0; }
+  .unlocked { transform: translateY(-16px); }
+  .project:hover .unlocked { transform: none; }
+  .project:hover .drag { transform: translate(8px, 28px); }
+  .project:hover .scroll-up { transform: translateY(-74px); }
 }
 
 .chat-panel {

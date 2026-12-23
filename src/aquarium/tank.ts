@@ -188,12 +188,17 @@ export function createLamp(uniforms: Uniforms) {
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uNight;
+        #define HALF ${((TANK.h + 0.27) / 2).toFixed(3)}
+        uniform float uNight, uLevel, uTime;
         varying vec3 vP;
         void main() {
+          // Shafts fan out from the lamp and only show in water. They drift slowly enough not to catch the eye.
+          float x = vP.x * (1.0 - 0.13 * (1.1 - vP.y));
+          float shafts = (0.5 + 0.5 * sin(x * 6.3 + 0.9 * sin(x * 2.7) + uTime * 0.07)) * (0.55 + 0.45 * sin(x * 14.0 - uTime * 0.05));
+          shafts *= smoothstep(0.5, 1.9, uLevel) * smoothstep(0.02, -0.12, vP.y + HALF - uLevel) * smoothstep(-1.2, 0.5, vP.y);
           float fall = smoothstep(-1.2, 1.1, vP.y) * (1.0 - smoothstep(0.95, 1.18, vP.y));
           float sides = 1.0 - smoothstep(0.3, 1.72, abs(vP.x));
-          gl_FragColor = vec4(vec3(0.72, 0.86, 0.80) * fall * fall * sides * 0.075 * uNight, 1.0);
+          gl_FragColor = vec4(vec3(0.72, 0.86, 0.80) * fall * sides * (fall * fall * 0.09 + shafts * 0.28) * uNight, 1.0);
         }
       `,
     }),
@@ -236,7 +241,7 @@ export function createGround(uniforms: Uniforms) {
           vec3 color = mix(vec3(0.10, 0.14, 0.11), mix(vec3(0.47, 0.72, 0.60), vec3(0.01, 0.02, 0.015), near), uNight);
           // A little noise hides the banding a soft shadow gets in 8 bits.
           float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 90.0;
-          float alpha = mix(day, max(night, spill * spill * 0.16), uNight);
+          float alpha = mix(day, max(night, spill * spill * 0.24), uNight);
           gl_FragColor = vec4(color, alpha + dither * smoothstep(0.0, 0.02, alpha));
           #include <colorspace_fragment>
         }

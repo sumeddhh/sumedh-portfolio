@@ -1,108 +1,109 @@
 import type { ReactNode } from 'react';
 import type { ProjectId } from '../content';
 
-const Bar = ({ x, y, w, h = 6, tone = 'line' }: { x: number; y: number; w: number; h?: number; tone?: string }) => (
-  <rect x={x} y={y} width={w} height={h} rx={h > 8 ? 4 : h / 2} fill={`var(--${tone})`} />
-);
+// The same colours as the tank: fish, leaves, stone and sand.
+const ORANGE = '#e2622a';
+const DEEP = '#1f3a2e';
+const GREEN = '#3e7055';
+const SAGE = '#adc294';
+const CREAM = '#f3eddf';
+const SAND = '#e4d9c0';
+const INK = '#202822';
 
-const Window = ({ children }: { children: ReactNode }) => (
+const Bubble = ({ y, w, text, mine = false }: { y: number; w: number; text: string; mine?: boolean }) => (
   <>
-    <rect x="40" y="36" width="380" height="264" rx="8" fill="var(--page)" stroke="var(--line)" />
-    {children}
+    <rect x={mine ? 424 - w : 36} y={y} width={w} height="54" rx="27" fill={mine ? GREEN : CREAM} />
+    <text x={mine ? 424 - w / 2 : 36 + w / 2} y={y + 34} textAnchor="middle" fill={mine ? CREAM : INK}>{text}</text>
   </>
 );
 
-// Simplified interfaces, not screenshots: the real screens are under NDA.
-const SKETCHES: Record<ProjectId, ReactNode> = {
-  // An editor: tools, canvas with one selected block, properties.
-  marketing: (
-    <Window>
-      <path d="M76 36 V300 M324 36 V300" stroke="var(--line)" />
-      {[56, 80, 104, 128].map((y, i) => <Bar key={y} x={50} y={y} w={16} h={16} tone={i === 1 ? 'accent' : 'line'} />)}
-      <rect x="100" y="60" width="200" height="216" rx="4" fill="var(--surface)" />
-      <Bar x={116} y={78} w={96} h={10} tone="muted" />
-      <Bar x={116} y={98} w={150} />
-      <Bar x={116} y={222} w={78} h={36} />
-      <Bar x={204} y={222} w={78} h={36} />
-      <g className="nudge-right">
-        <rect x="116" y="122" width="110" height="80" rx="3" fill="var(--page)" stroke="var(--accent)" strokeWidth="1.5" />
-        {[[116, 122], [226, 122], [116, 202], [226, 202]].map(([x, y]) => (
-          <rect key={`${x}${y}`} x={x - 3.5} y={y - 3.5} width="7" height="7" fill="var(--page)" stroke="var(--accent)" strokeWidth="1.5" />
-        ))}
-      </g>
-      {[60, 100, 140, 180].map((y) => <g key={y}><Bar x={340} y={y} w={34} /><Bar x={340} y={y + 12} w={64} h={14} /></g>)}
-    </Window>
-  ),
-  // A list of records where the sensitive column stays masked.
-  healthcare: (
-    <Window>
-      <Bar x={60} y={56} w={92} h={10} tone="muted" />
-      <Bar x={336} y={52} w={64} h={18} />
-      {[0, 1, 2, 3, 4].map((row) => {
-        const y = 88 + row * 40;
-        return (
-          <g key={row}>
-            <path d={`M40 ${y} H420`} stroke="var(--line)" />
-            <circle cx="70" cy={y + 20} r="9" fill="var(--line)" />
-            <Bar x={90} y={y + 17} w={[74, 92, 64, 84, 70][row]} />
-            <g className="mask-dots" fill={row === 1 ? 'var(--accent)' : 'var(--muted)'}>
-              {[0, 1, 2, 3, 4, 5].map((dot) => <circle key={dot} cx={216 + dot * 11} cy={y + 20} r="2.6" />)}
-            </g>
-            <Bar x={352} y={y + 17} w={[48, 36, 48, 40, 48][row]} />
-          </g>
-        );
-      })}
-    </Window>
-  ),
-  // A long conversation, scrolled near the end.
-  care: (
-    <>
-      <clipPath id="care-window"><rect x="41" y="37" width="378" height="222" rx="7" /></clipPath>
-      <Window>
-        <g clipPath="url(#care-window)">
-          <g className="scroll-up">
-            <Bar x={60} y={50} w={160} h={34} />
-            <Bar x={246} y={98} w={138} h={34} tone="accent" />
-            <Bar x={60} y={146} w={196} h={58} />
-            <Bar x={222} y={218} w={162} h={34} tone="accent" />
-            <Bar x={60} y={266} w={176} h={46} />
+const Face = ({ x, y, r, fill, look = 0 }: { x: number; y: number; r: number; fill: string; look?: number }) => (
+  <g transform={`translate(${x} ${y})`}>
+    <circle r={r} fill={fill} />
+    <g fill="none" stroke={fill === CREAM ? INK : CREAM} strokeWidth="5" strokeLinecap="round">
+      <path d={`M${look - 13} -8V-2M${look + 13} -8V-2M${look - 12} 14Q${look} 25 ${look + 12} 14`} />
+    </g>
+  </g>
+);
+
+// Posters, not screenshots: the real screens are under NDA.
+const POSTERS: Record<ProjectId, { background: string; art: ReactNode }> = {
+  // Something being designed, with the headline picked up.
+  marketing: {
+    background: ORANGE,
+    art: (
+      <>
+        <rect x="136" y="34" width="206" height="276" rx="4" fill="#bd4b1a" transform="rotate(5 239 172)" />
+        <g transform="rotate(-3 239 172)">
+          <rect x="134" y="28" width="206" height="276" rx="4" fill={CREAM} />
+          <circle cx="237" cy="206" r="66" fill={SAGE} />
+          <path d="M237 304V164M237 262C205 262 188 244 184 216C214 217 234 234 237 260M237 232C268 230 285 212 288 184C260 187 240 204 237 230M237 190C216 188 203 176 200 156C220 158 234 170 237 188" fill={GREEN} stroke={GREEN} strokeWidth="5" strokeLinejoin="round" />
+          <g className="drag">
+            <text x="154" y="82" fontSize="38" fontWeight="700" letterSpacing="-1" fill={INK}>Big news</text>
+            <rect x="146" y="46" width="172" height="48" fill="none" stroke={INK} strokeWidth="2" />
+            {[[146, 46], [318, 46], [146, 94], [318, 94]].map(([x, y]) => (
+              <rect key={`${x} ${y}`} x={x - 5} y={y - 5} width="10" height="10" fill={CREAM} stroke={INK} strokeWidth="2" />
+            ))}
+            <path d="M322 98L350 122L336 124L344 140L336 144L328 128L318 137Z" fill={INK} stroke={CREAM} strokeWidth="2.5" strokeLinejoin="round" />
           </g>
         </g>
-        <path d="M40 260 H420" stroke="var(--line)" />
-        <Bar x={60} y={277} w={120} />
-        <rect className="scroll-thumb" x="406" y="196" width="4" height="34" rx="2" fill="var(--muted)" />
-      </Window>
-    </>
-  ),
-  // Channels on the left, messages and who's around on the right.
-  team: (
-    <Window>
-      <path d="M150 36 V300 M150 76 H420" stroke="var(--line)" />
-      <Bar x={58} y={54} w={52} h={8} tone="muted" />
-      <Bar x={50} y={98} w={90} h={22} />
-      {[106, 138, 166, 194].map((y, i) => <Bar key={y} x={60} y={y} w={[56, 48, 62, 40][i]} tone={i ? 'line' : 'accent'} />)}
-      <Bar x={168} y={53} w={70} h={8} tone="muted" />
-      {[344, 362, 380].map((x, i) => <circle key={x} cx={x} cy="56" r="10" fill={i === 2 ? 'var(--accent)' : 'var(--line)'} stroke="var(--page)" strokeWidth="2" />)}
-      {[98, 146, 194].map((y, i) => (
-        <g key={y}>
-          <circle cx="180" cy={y + 10} r="11" fill="var(--line)" />
-          <Bar x={202} y={y} w={[44, 56, 38][i]} tone="muted" />
-          <Bar x={202} y={y + 14} w={[170, 128, 186][i]} />
+        <rect x="40" y="82" width="44" height="172" rx="22" fill={INK} />
+        {[CREAM, SAGE, GREEN, ORANGE].map((fill, i) => <circle key={fill} cx="62" cy={108 + i * 40} r="12" fill={fill} />)}
+      </>
+    ),
+  },
+  // A heartbeat, kept behind a lock.
+  healthcare: {
+    background: DEEP,
+    art: (
+      <>
+        <path d="M0 196H84L104 160L128 244L148 196H312L334 128L362 262L382 196H460" fill="none" stroke={ORANGE} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+        <g className="unlocked">
+          <path d="M188 160V112A42 42 0 0 1 272 112V160" fill="none" stroke={SAGE} strokeWidth="19" />
         </g>
-      ))}
-      <g className="arrive">
-        <circle cx="180" cy="252" r="11" fill="var(--accent)" />
-        <Bar x={202} y={242} w={48} tone="muted" />
-        <Bar x={202} y={256} w={146} />
+        <rect x="156" y="146" width="148" height="122" rx="20" fill={CREAM} />
+        <path d="M230 188A14 14 0 0 1 238 213L243 236H217L222 213A14 14 0 0 1 230 188Z" fill={DEEP} />
+      </>
+    ),
+  },
+  // A conversation that remembers how it started.
+  care: {
+    background: SAND,
+    art: (
+      <g className="scroll-up" fontSize="21" fontWeight="600">
+        <Bubble y={30} w={270} text="So, where were we?" />
+        <Bubble y={102} w={364} text="Remember what I said in March?" mine />
+        <Bubble y={174} w={322} text="Yep. Want to pick up there?" />
+        <Bubble y={246} w={150} text="Yes please" mine />
+        <Bubble y={318} w={236} text="Good. You first." />
       </g>
-    </Window>
-  ),
+    ),
+  },
+  // Everyone in one place, and someone is typing.
+  team: {
+    background: SAGE,
+    art: (
+      <>
+        <Face x={96} y={232} r={58} fill={GREEN} look={8} />
+        <Face x={364} y={226} r={64} fill={ORANGE} look={-9} />
+        <Face x={230} y={250} r={72} fill={CREAM} />
+        <path d="M172 52H288A34 34 0 0 1 288 120H252L230 146L212 120H172A34 34 0 0 1 172 52Z" fill={INK} />
+        <g className="leave" fill={CREAM}>
+          {[200, 230, 260].map((x) => <circle key={x} cx={x} cy="86" r="7.5" />)}
+        </g>
+        <g className="arrive hidden [@media(hover:hover)]:block">
+          <text x="230" y="95" textAnchor="middle" fontSize="26" fontWeight="700" fill={CREAM}>On it!</text>
+        </g>
+      </>
+    ),
+  },
 };
 
 export function ProjectSketch({ id }: { id: ProjectId }) {
+  const { background, art } = POSTERS[id];
   return (
-    <svg viewBox="0 0 460 336" aria-hidden="true" className="sketch h-auto w-full">
-      {SKETCHES[id]}
+    <svg viewBox="0 0 460 336" aria-hidden="true" className="poster h-auto w-full" style={{ background }}>
+      {art}
     </svg>
   );
 }

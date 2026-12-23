@@ -14,13 +14,14 @@ export default {
       danger: 'var(--danger)',
     },
     fontFamily: {
+      display: ['"Bricolage Grotesque Variable"', '"Hanken Grotesk Variable"', 'sans-serif'],
       sans: ['"Hanken Grotesk Variable"', 'system-ui', 'sans-serif'],
       hand: ['"Gochi Hand"', 'cursive'],
       mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
     extend: {
       maxWidth: { page: '104rem' },
-      letterSpacing: { display: '-0.03em' },
+      letterSpacing: { display: '-0.025em' },
     },
   },
 }

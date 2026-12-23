@@ -6,12 +6,12 @@ export const MAX_QUESTION = 500;
 
 // The AI assistant reads the lists below too, so a change here also changes what it knows.
 
-// Keep anything about Flockjay generic: no features, plans or customers.
+// Flockjay: how I work is fine to share. What we're building, planning or fixing, and for whom, is not.
 export const flockjay = {
   areas: [
-    'Building new features',
-    'Fixing bugs and making things reliable',
-    'Keeping a big codebase tidy',
+    'New features, from design file to release',
+    "Forms and autosave that don't lose your work",
+    'Shared components and typed data models',
   ],
   tech: ['React', 'TypeScript', 'MobX', 'Ant Design'],
 };
@@ -90,12 +90,12 @@ export const experience = [
     company: 'Flockjay',
     place: 'Kathmandu, Nepal (Remote)',
     period: 'August 2026 – Present',
-    summary: 'I work remotely on the frontend of a web app for sales teams.',
+    summary: 'I work remotely on the frontend of a web app for sales teams, in a large React and TypeScript codebase.',
     highlights: [
-      'Build and improve features in React and TypeScript.',
-      'Fix bugs and make the app more reliable.',
-      'Clean up older code so it stays easy to work on.',
-      'Work closely with product, design and backend.',
+      'Build customer-facing features with product, design and backend, from the first design to release.',
+      "Make forms, autosave and error states dependable, so people don't lose their work.",
+      'Move older code to typed models and shared components that are easier to change.',
+      'Test how things really behave in the browser with Playwright.',
     ],
     tech: ['React', 'TypeScript', 'MobX', 'Ant Design', 'styled-components', 'Playwright', 'REST APIs'],
   },

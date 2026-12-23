@@ -164,11 +164,11 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
 
       key.position.lerpVectors(sun.position, led.position, night);
       key.color.lerpColors(sun.color, led.color, night);
-      key.intensity = lerp(3.0, 4.2, night);
+      key.intensity = lerp(3.0, 5.4, night);
       fill.color.lerpColors(sky.day, sky.night, night);
       fill.groundColor.lerpColors(bounce.day, bounce.night, night);
-      fill.intensity = lerp(0.95, 0.6, night);
-      scene.environmentIntensity = lerp(0.42, 0.1, night);
+      fill.intensity = lerp(0.95, 0.38, night);
+      scene.environmentIntensity = lerp(0.42, 0.08, night);
       renderer.toneMappingExposure = lerp(1.0, 1.0, night);
       lamp.beam.visible = night > 0.01;
 

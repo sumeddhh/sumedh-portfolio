@@ -85,8 +85,8 @@ export function createWater(uniforms: Uniforms) {
           float glint = pow(max(dot(R, normalize(vec3(-0.45, 0.75, -0.5))), 0.0), 40.0);
           float bar = smoothstep(0.9, 0.0, abs(vW.x + s.x * 1.5) / 1.8);
           vec3 day = mix(vec3(0.55, 0.76, 0.70), vec3(0.95, 0.98, 0.96), fresnel) + glint * 0.4;
-          vec3 night = mix(vec3(0.10, 0.34, 0.28), vec3(0.62, 0.93, 0.82), clamp(fresnel * 0.7 + bar * 0.35, 0.0, 1.0));
-          float alpha = mix(0.24 + fresnel * 0.45 + glint * 0.2, 0.26 + fresnel * 0.35 + bar * 0.18, uNight);
+          vec3 night = mix(vec3(0.10, 0.34, 0.28), vec3(0.62, 0.93, 0.82), clamp(fresnel * 0.7 + bar * 0.6, 0.0, 1.0));
+          float alpha = mix(0.24 + fresnel * 0.45 + glint * 0.2, 0.26 + fresnel * 0.35 + bar * 0.32, uNight);
           gl_FragColor = vec4(mix(day, night, uNight), alpha);
           #include <colorspace_fragment>
         }

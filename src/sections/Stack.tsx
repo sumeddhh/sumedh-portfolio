@@ -5,25 +5,16 @@ export function Stack() {
     <section id="stack" className="shell py-16 lg:py-[20vh]">
       <div className="lg:w-[54%]">
         <h2 className="heading">Stack & Tools</h2>
-        <p className="mt-5 max-w-[46ch] text-xl leading-normal text-muted">
-          The <span className="font-semibold text-accent">green ones</span> are what I use at work right now. I've worked with
-          the rest before.
+        <p className="mt-5 text-xl text-muted">What I use at work right now:</p>
+        <p className="mt-3 font-display font-semibold leading-[1.12] tracking-display text-accent [font-size:clamp(1.75rem,3.1vw,3rem)]">
+          {stack.flatMap(({ now }) => now).join(', ')}
         </p>
-        <dl className="mt-12 border-t border-line lg:mt-16">
-          {stack.map(({ category, now, before }) => (
-            <div key={category} className="grid gap-x-8 gap-y-2 border-b border-line py-5 md:grid-cols-[10.5rem_1fr]">
-              <dt className="text-muted md:pt-0.5">{category}</dt>
-              <dd className="text-lg leading-relaxed">
-                {now.length > 0 && (
-                  <span className="font-semibold text-accent">
-                    <span className="sr-only">Using now: </span>
-                    {now.join(', ')}
-                    <span aria-hidden="true">, </span>
-                    <span className="sr-only">. Used before: </span>
-                  </span>
-                )}
-                {before.join(', ')}
-              </dd>
+        <p className="mt-14 text-xl text-muted lg:mt-20">And what I've worked with before:</p>
+        <dl className="mt-5 border-t border-line">
+          {stack.map(({ category, before }) => (
+            <div key={category} className="grid gap-x-8 gap-y-1 border-b border-line py-4 md:grid-cols-[10.5rem_1fr]">
+              <dt className="text-muted">{category}</dt>
+              <dd>{before.join(', ')}</dd>
             </div>
           ))}
         </dl>
