@@ -1,14 +1,7 @@
 import { ArrowUp, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-const MODELS = [
-  'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b',
-  'groq/compound',
-  'groq/compound-mini',
-  'qwen/qwen3.8-27b',
-  'qwen/qwen3.6-27b',
-];
+const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 
 interface Message {
   role: 'user' | 'assistant';
