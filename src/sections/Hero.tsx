@@ -2,7 +2,7 @@ import { TankSlot } from '../components/TankSlot';
 
 export function Hero() {
   return (
-    <section id="hero" className="shell flex min-h-svh flex-col justify-center pb-10 pt-28 lg:pb-16">
+    <section id="hero" className="shell relative flex min-h-svh flex-col pb-10 pt-28 lg:justify-center lg:pb-16">
       <div className="lg:w-[48%]">
         <h1 className="font-semibold leading-[1.04] tracking-display [font-size:clamp(2.75rem,5.4vw,6.25rem)]">
           Sup, I'm <br />
@@ -16,7 +16,7 @@ export function Hero() {
           <a href="#contact" className="btn-quiet">Contact</a>
         </div>
       </div>
-      <TankSlot scene="hero" className="mt-6" />
+      <TankSlot scene="hero" className="min-h-[14rem]" />
     </section>
   );
 }

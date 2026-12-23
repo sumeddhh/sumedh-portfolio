@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Flake } from './food';
 import { seeded, smoothstep } from './random';
 import { patch, type Uniforms } from './shaders';
 import { INNER } from './tank';
@@ -70,7 +71,17 @@ interface Fish {
   velocity: THREE.Vector3;
   wander: number;
   size: number;
+  /** 1 right after a tap on the glass, back to 0 as it calms down. */
+  panic: number;
+  /** Seconds before it goes for another bite. */
+  chewing: number;
 }
+
+const CRUISE = 0.44;
+const HUNGRY = 0.95;
+const FLEE = 1.9;
+/** Food below this is lost among the plants. */
+const REACH = 0.8;
 
 export function createFish(uniforms: Uniforms, count: number) {
   const random = seeded(301);
@@ -86,7 +97,6 @@ export function createFish(uniforms: Uniforms, count: number) {
     `,
   });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
-  mesh.castShadow = true;
   mesh.frustumCulled = false;
 
   const school: Fish[] = Array.from({ length: count }, () => ({
@@ -94,6 +104,8 @@ export function createFish(uniforms: Uniforms, count: number) {
     velocity: new THREE.Vector3(random() - 0.5, 0, (random() - 0.5) * 0.4).multiplyScalar(0.3),
     wander: random() * 100,
     size: 0.17 + random() * 0.05,
+    panic: 0,
+    chewing: 0,
   }));
 
   const goal = new THREE.Vector3();
@@ -110,8 +122,21 @@ export function createFish(uniforms: Uniforms, count: number) {
 
   return {
     group: mesh,
+
+    /** Everyone near the tap darts away from it, and the closest go fastest. */
+    startle(point: THREE.Vector3) {
+      school.forEach((fish) => {
+        away.copy(fish.position).sub(point);
+        const near = 1 - smoothstep(0.5, 2.6, away.length());
+        if (near <= 0) return;
+        away.z *= 0.4;
+        fish.panic = Math.max(fish.panic, near);
+        fish.velocity.addScaledVector(away.normalize(), FLEE * near);
+      });
+    },
+
     /** `lure` is a point in the tank the school gets curious about, or null. */
-    update(amount: number, dt: number, time: number, lure: THREE.Vector3 | null) {
+    update(amount: number, dt: number, time: number, lure: THREE.Vector3 | null, food: Flake[]) {
       mesh.visible = amount > 0.001;
       if (!mesh.visible) return;
       goal.set(Math.sin(time * 0.17) * 1.1, 1.22 + Math.sin(time * 0.23) * 0.26, 0.38 + Math.cos(time * 0.13) * 0.22);
@@ -119,7 +144,19 @@ export function createFish(uniforms: Uniforms, count: number) {
 
       school.forEach((fish, i) => {
         const { position, velocity } = fish;
-        steer.copy(goal).sub(position).multiplyScalar(0.16);
+        fish.panic = Math.max(0, fish.panic - dt * 0.8);
+        fish.chewing = Math.max(0, fish.chewing - dt);
+        let meal: Flake | null = null;
+        let nearest = Infinity;
+        if (fish.panic < 0.3 && fish.chewing === 0) {
+          for (const flake of food) {
+            if (!flake.active || flake.position.y > FULL || flake.position.y < REACH) continue;
+            const distance = flake.position.distanceToSquared(position);
+            if (distance < nearest) [meal, nearest] = [flake, distance];
+          }
+        }
+        if (meal) steer.copy(meal.position).sub(position).normalize().multiplyScalar(2.4);
+        else steer.copy(goal).sub(position).multiplyScalar(fish.panic > 0 ? 0 : 0.16);
         steer.x += Math.sin(time * 0.5 + fish.wander) * 0.16;
         steer.y += Math.sin(time * 0.37 + fish.wander * 1.7) * 0.07;
         steer.z += Math.cos(time * 0.43 + fish.wander * 0.6) * 0.09;
@@ -127,22 +164,32 @@ export function createFish(uniforms: Uniforms, count: number) {
           if (j === i) continue;
           away.copy(position).sub(school[j].position);
           const gap = away.length();
-          if (gap < 0.34 && gap > 0) steer.addScaledVector(away, ((0.34 - gap) / gap) * 1.7);
+          if (gap < 0.34 && gap > 0) steer.addScaledVector(away, ((0.34 - gap) / gap) * (meal ? 0.8 : 1.7));
         }
         // Turn before the glass, and stay above the stones.
         steer.x -= Math.max(0, Math.abs(position.x) - bound.x + 0.3) * Math.sign(position.x) * 3;
         steer.z -= Math.max(0, Math.abs(position.z) - bound.z + 0.2) * Math.sign(position.z) * 3;
-        steer.y += Math.max(0, 0.92 - position.y) * 2 - Math.max(0, position.y - (FULL - 0.24)) * 3;
+        steer.y += Math.max(0, 0.92 - position.y) * 2 - (meal ? 0 : Math.max(0, position.y - (FULL - 0.24)) * 3);
         velocity.addScaledVector(steer, dt);
         velocity.y *= 1 - dt * 1.4;
         const speed = velocity.length();
-        velocity.multiplyScalar(THREE.MathUtils.clamp(speed, 0.1, 0.44) / Math.max(speed, 1e-4));
+        const top = Math.max(meal ? HUNGRY : CRUISE, FLEE * fish.panic);
+        // Eases back to cruising instead of braking the moment the food is gone.
+        const next = speed > top ? Math.max(top, speed - dt * 2.5) : Math.max(speed, 0.1);
+        velocity.multiplyScalar(next / Math.max(speed, 1e-4));
         position.addScaledVector(velocity, dt);
         position.x = THREE.MathUtils.clamp(position.x, -bound.x, bound.x);
         position.z = THREE.MathUtils.clamp(position.z, -bound.z, bound.z);
-        position.y = THREE.MathUtils.clamp(position.y, 0.75, FULL - 0.12);
+        position.y = THREE.MathUtils.clamp(position.y, 0.75, FULL - (meal ? 0.03 : 0.08));
+        if (meal && nearest < 0.02) {
+          meal.active = false;
+          fish.chewing = 1 + (fish.wander % 1.5);
+        }
 
         heading.copy(velocity).normalize();
+        // Real fish tilt, but rarely point straight up.
+        heading.y = THREE.MathUtils.clamp(heading.y, -0.5, 0.5);
+        heading.normalize();
         side.crossVectors(heading, up.set(0, 1, 0)).normalize();
         up.crossVectors(side, heading);
         basis.makeBasis(heading, up, side);

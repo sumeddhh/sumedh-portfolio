@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createFish } from './fish';
+import { createFood } from './food';
 import { createHardscape } from './hardscape';
 import { createPlants } from './plants';
 import type { Quality } from './quality';
@@ -8,13 +9,11 @@ import { createUniforms } from './shaders';
 import { PAGE_WIDTH, type TankState } from './story';
 import { createSubstrate, CUT_FACE } from './substrate';
 import { createGround, createLamp, createTank, INNER, TANK } from './tank';
-import { createWater } from './water';
+import { createTin } from './tin';
+import { createWater, FULL } from './water';
 
 const FOV = 22;
 const DISTANCE = 12.5;
-/** Frames between shadow updates: while the tank is standing still, and while it's being built. */
-const SHADOW_IDLE = 6;
-const SHADOW_BUILDING = 2;
 const TARGET = new THREE.Vector3(0, 1.08, 0);
 const lerp = THREE.MathUtils.lerp;
 const rad = THREE.MathUtils.degToRad;
@@ -57,7 +56,9 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   const plants = createPlants(uniforms, clip, quality.density, quality.shadows);
   const water = createWater(uniforms);
   const fish = createFish(uniforms, quality.fish);
-  scene.add(createGround(uniforms), tank.group, lamp.group, substrate.group, hardscape.group, plants.group, water.group, fish.group);
+  const food = createFood(uniforms);
+  const tin = createTin((x) => food.drop(x));
+  scene.add(createGround(uniforms), tank.group, lamp.group, substrate.group, hardscape.group, plants.group, water.group, fish.group, food.group, tin.group);
 
   // One key light plays both parts: window sun by day, tank lamp by night.
   const key = new THREE.DirectionalLight();
@@ -80,17 +81,19 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.3);
+  const front = new THREE.Plane(new THREE.Vector3(0, 0, 1), -TANK.d / 2);
   const lure = new THREE.Vector3();
+  const touch = new THREE.Vector3();
   let width = 1;
   let height = 1;
   let maxWidthPerHeight = 1;
+  let compact = false;
   let time = 0;
-  let frames = 0;
   let shadowed = '';
 
   const aim = ({ state, pointer }: Frame) => {
-    const az = rad(state.az + pointer.x * 5);
-    const el = rad(state.el - pointer.y * 2.5);
+    const az = rad(state.az + pointer.x * 2);
+    const el = rad(state.el - pointer.y);
     camera.position
       .set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el))
       .multiplyScalar(DISTANCE)
@@ -108,12 +111,35 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   };
 
   return {
-    resize(w: number, h: number, ratio: number, widthPerHeight: number) {
+    resize(w: number, h: number, ratio: number, widthPerHeight: number, small: boolean) {
+      compact = small;
       maxWidthPerHeight = widthPerHeight;
       width = Math.max(1, w);
       height = Math.max(1, h);
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
+    },
+
+    /** What is under a point on the canvas (-1 to 1): the open top, the glass, or nothing. */
+    touch(x: number, y: number): 'top' | 'glass' | null {
+      ray.setFromCamera(ndc.set(x, y), camera);
+      if (!ray.ray.intersectPlane(front, touch) || Math.abs(touch.x) > TANK.w / 2) return null;
+      if (touch.y < 0 || touch.y > TANK.h + 0.4) return null;
+      return touch.y > FULL - 0.2 ? 'top' : 'glass';
+    },
+
+    /** Drops food where the top was last touched. */
+    feed() {
+      food.drop(touch.x);
+    },
+
+    /** The tin does the feeding. */
+    pour: tin.pour,
+    tinBox: () => tin.box(camera),
+
+    /** Startles the fish at the last touched point. */
+    tap() {
+      fish.startle(touch);
     },
 
     disableShadows() {
@@ -130,9 +156,9 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
       uniforms.uRoots.value = state.roots;
 
       const cutZ = lerp(INNER.d / 2, CUT_FACE, state.cut);
-      cut.constant = cutZ;
+      cut.constant = cutZ + 0.002;
       substrate.update(state.soil, cutZ, state.cut > 0.98 ? state.roots : 0);
-      hardscape.update(state.stones, state.wood);
+      hardscape.update(state.first, state.stones, state.wood);
       plants.update(state.growth);
       water.update(state.water);
 
@@ -155,12 +181,13 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
         const hit = ray.ray.intersectPlane(plane, lure);
         if (hit && Math.abs(hit.x) < TANK.w / 2 + 0.2 && hit.y > 0.3 && hit.y < TANK.h + 0.3) lured = hit;
       }
-      fish.update(state.fish * (state.water > 0.75 ? 1 : 0), Math.min(dt, 0.05), time, lured);
+      fish.update(state.fish * (state.water > 0.75 ? 1 : 0), Math.min(dt, 0.05), time, lured, food.flakes);
+      food.update(dt, time);
+      tin.update(dt === 0 ? 0 : THREE.MathUtils.smoothstep(state.fish, 0.5, 1), compact, night, dt);
 
-      // Swaying leaves and fish barely move their shadows, so redraw those only now and then.
-      const built = [state.soil, state.stones, state.wood, state.growth, state.cut, state.water, night].join();
-      const every = built === shadowed ? SHADOW_IDLE : SHADOW_BUILDING;
-      if (dt === 0 || frames++ % every === 0) {
+      // Nothing that moves by itself casts a shadow, so they only change while the tank is being built or the light moves.
+      const built = [state.soil, state.first, state.stones, state.wood, state.growth, state.cut, state.water, night].join();
+      if (dt === 0 || built !== shadowed) {
         renderer.shadowMap.needsUpdate = true;
         shadowed = built;
       }
@@ -176,6 +203,7 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
         object.customDepthMaterial?.dispose();
         if (object instanceof THREE.InstancedMesh) object.dispose();
       });
+      tin.dispose();
       environment.dispose();
       renderer.dispose();
     },

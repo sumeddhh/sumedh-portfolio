@@ -4,12 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f7f7f2" />
+    <!-- The theme is whatever was picked on the site. These stop the device, browser or a dark-mode extension from changing it. -->
+    <meta name="color-scheme" content="only light" />
+    <meta name="darkreader-lock" />
     <script>
       // Runs before first paint so a saved dark theme never flashes light.
       try {
         if (localStorage.getItem('theme') === 'dark') {
           document.documentElement.dataset.theme = 'dark';
           document.querySelector('meta[name="theme-color"]').content = '#111714';
+          document.querySelector('meta[name="color-scheme"]').content = 'only dark';
         }
       } catch {}
     </script>
@@ -19,20 +23,21 @@
       content="Sumedh Bajracharya is a frontend engineer in Kathmandu, Nepal, building web apps with React and TypeScript."
     />
     <link rel="canonical" href="https://www.sumedhbajracharya.com.np/" />
-    <meta property="og:title" content="Sumedh Bajracharya | Software Engineer" />
+    <meta property="og:title" content="Sumedh Bajracharya | Frontend Engineer" />
     <meta
       property="og:description"
       content="Sumedh Bajracharya is a frontend engineer in Kathmandu, Nepal, building web apps with React and TypeScript."
     />
     <meta property="og:url" content="https://www.sumedhbajracharya.com.np/" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://www.sumedhbajracharya.com.np/about_portrait.jpg" />
-    <meta property="og:image:width" content="747" />
-    <meta property="og:image:height" content="1024" />
+    <meta property="og:image" content="https://www.sumedhbajracharya.com.np/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sumedh Bajracharya, frontend engineer in Kathmandu, next to a planted aquarium" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Sumedh Bajracharya | Software Engineer" />
+    <meta name="twitter:title" content="Sumedh Bajracharya | Frontend Engineer" />
     <meta name="twitter:description" content="Sumedh Bajracharya is a frontend engineer in Kathmandu, Nepal, building web apps with React and TypeScript." />
-    <meta name="twitter:image" content="https://www.sumedhbajracharya.com.np/about_portrait.jpg" />
+    <meta name="twitter:image" content="https://www.sumedhbajracharya.com.np/og.jpg" />
     <title>Sumedh Bajracharya | Portfolio | Frontend Engineer in Nepal</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script type="application/ld+json">

@@ -22,6 +22,8 @@ export interface Placement {
 export interface Build {
   soil: number;
   stones: number;
+  /** The tall stone, which goes in before the rest. */
+  first: number;
   wood: number;
   growth: number;
   water: number;
@@ -31,15 +33,20 @@ export interface Build {
   roots: number;
 }
 
-export type TankState = Placement & Build;
+export type TankState = Placement & Build & {
+  /** Small screens: height of the shelf the tank stands on, as a fraction of the viewport. */
+  shelf: number;
+};
 
-export const EMPTY: Build = { soil: 0, stones: 0, wood: 0, growth: 0, water: 0, fish: 0, cut: 0, roots: 0 };
+export const EMPTY: Build = { soil: 0, first: 0, stones: 0, wood: 0, growth: 0, water: 0, fish: 0, cut: 0, roots: 0 };
 
-const HARDSCAPE: Build = { ...EMPTY, soil: 1, stones: 1, wood: 1 };
+/** Already under way at the top of the page, so it's clear something is being built. */
+const STARTED: Build = { ...EMPTY, soil: 1, first: 1 };
+const HARDSCAPE: Build = { ...STARTED, stones: 1, wood: 1 };
 
 /** The finished state of each chapter. Used directly for reduced motion and as timeline targets. */
 export const BUILT: Record<SceneId, Build> = {
-  hero: EMPTY,
+  hero: STARTED,
   about: HARDSCAPE,
   work: { ...HARDSCAPE, growth: 1 },
   stack: { ...HARDSCAPE, growth: 1, cut: 1, roots: 1 },
@@ -53,11 +60,11 @@ export const PLACES: Record<SceneId, Placement> = {
   work: { x: 0.785, y: 0.56, w: 0.33, az: -20, el: 12 },
   stack: { x: 0.765, y: 0.55, w: 0.37, az: -34, el: 20 },
   experience: { x: 0.225, y: 0.56, w: 0.33, az: 26, el: 9 },
-  contact: { x: 0.5, y: 0.65, w: 0.46, az: 0, el: 7 },
+  contact: { x: 0.5, y: 0.635, w: 0.46, az: 0, el: 7 },
 };
 
-/** Framing inside an in-page slot, where the tank has the width to itself. */
-export const SLOT = { x: 0.5, y: 0.48, w: 0.82 };
+/** Framing when the canvas sits inside a slot in the page, for reduced motion on small screens. */
+export const SLOT = { x: 0.5, y: 0.48, w: 0.8, shelf: 0 };
 
 /** Slow turn while a chapter is being read, so the tank is never a still image. */
 export const DRIFT: Partial<Record<SceneId, number>> = {

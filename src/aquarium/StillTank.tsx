@@ -6,8 +6,8 @@ import { stillChapters } from './timeline';
 /** Pre-rendered frames of the same tank, for browsers without WebGL. */
 const Frame = ({ id }: { id: SceneId }) => (
   <>
-    <img src={`/aquarium/${id}-light.webp`} alt="" loading="lazy" className="still theme-light h-full w-full object-contain" />
-    <img src={`/aquarium/${id}-dark.webp`} alt="" loading="lazy" className="still theme-dark h-full w-full object-contain" />
+    <img src={`/aquarium/${id}-light.webp`} alt="" loading="lazy" className="still theme-light absolute inset-0 h-full w-full object-contain" />
+    <img src={`/aquarium/${id}-dark.webp`} alt="" loading="lazy" className="still theme-dark absolute inset-0 h-full w-full object-contain" />
   </>
 );
 

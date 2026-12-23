@@ -34,6 +34,8 @@ function soilMaterial(uniforms: Uniforms, clip: THREE.Plane[] | null) {
     vertex: 'vSoilN = normal; transformed.y *= smoothstep(0.0, 1.0, uSoil);',
     fragmentHead: 'varying vec3 vSoilN;',
     color: SOIL_COLOR,
+    // On the upright faces they would smear into moving bars.
+    ripples: 'smoothstep(0.5, 0.9, vSoilN.y)',
   });
 }
 
@@ -204,14 +206,16 @@ export function createSubstrate(uniforms: Uniforms, clip: THREE.Plane[], granule
   const solid = soilMaterial(uniforms, null);
   const { w, d } = INNER;
 
-  const bed = new THREE.Mesh(bedGeometry(90, 46), clipped);
+  // The walls use the same steps as the bed, so no gaps show along the soil line.
+  const steps = { x: 90, z: 46 };
+  const bed = new THREE.Mesh(bedGeometry(steps.x, steps.z), clipped);
   bed.receiveShadow = true;
   bed.castShadow = true;
   bed.customDepthMaterial = patchDepth(uniforms, { key: 'soil', vertex: 'transformed.y *= smoothstep(0.0, 1.0, uSoil);' });
   group.add(bed);
 
   const side = (x: number, normal: number) => {
-    const wall = new SoilWall(40, [normal, 0, 0], normal > 0);
+    const wall = new SoilWall(steps.z, [normal, 0, 0], normal > 0);
     wall.trace((t) => [x, (t - 0.5) * d]);
     group.add(new THREE.Mesh(wall.geometry, clipped));
   };
@@ -219,7 +223,7 @@ export function createSubstrate(uniforms: Uniforms, clip: THREE.Plane[], granule
   side(w / 2, 1);
 
   // The front wall doubles as the cut face: it slides back as the section opens.
-  const front = new SoilWall(110, [0, 0, 1], false);
+  const front = new SoilWall(steps.x, [0, 0, 1], false);
   const face = new THREE.Mesh(front.geometry, solid);
   group.add(face);
 

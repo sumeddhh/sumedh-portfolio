@@ -54,6 +54,8 @@ interface Patch {
   fragmentHead?: string;
   /** Runs after color_fragment; edit diffuseColor. */
   color?: string;
+  /** 0 to 1: how much of the moving light lands on this surface. */
+  ripples?: string;
 }
 
 /**
@@ -104,7 +106,7 @@ export function patch<T extends THREE.Material>(material: T, uniforms: Uniforms,
         '#include <opaque_fragment>',
         `float under = uLevel > 0.05 ? smoothstep(uLevel + 0.01, uLevel - 0.03, vTank.y) : 0.0;
         float below = max(uLevel - vTank.y, 0.0);
-        outgoingLight *= 1.0 + under * caustics(vTank.xz * 2.6 + vTank.y * 0.7) * mix(0.32, 0.6, uNight);
+        outgoingLight *= 1.0 + under * caustics(vTank.xz * 2.6 + vTank.y * 0.7) * mix(0.18, 0.22, uNight) * ${options.ripples ?? '1.0'};
         outgoingLight *= mix(vec3(1.0), exp(-below * vec3(0.20, 0.055, 0.09)), under);
         #include <opaque_fragment>`,
       );
@@ -113,7 +115,10 @@ export function patch<T extends THREE.Material>(material: T, uniforms: Uniforms,
   return material;
 }
 
-/** Shadow pass version of the same movement, so shadows grow with the plants. */
+/**
+ * Shadow pass version of the same movement, so shadows grow with the plants. Time is left out:
+ * a shadow that doesn't sway stays right without being redrawn.
+ */
 export function patchDepth(uniforms: Uniforms, options: Pick<Patch, 'key' | 'vertexHead' | 'vertex'>) {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   material.onBeforeCompile = (shader) => {
@@ -125,7 +130,7 @@ export function patchDepth(uniforms: Uniforms, options: Pick<Patch, 'key' | 'ver
         uniform float uTime, uSoil, uGrowth, uLevel;
         ${options.vertexHead ?? ''}`,
       )
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${options.vertex ?? ''}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${(options.vertex ?? '').replaceAll('uTime', '0.0')}`);
   };
   material.customProgramCacheKey = () => `${options.key}-depth`;
   return material;

@@ -15,7 +15,7 @@ interface Message {
   content: string;
 }
 
-const GREETING: Message = { role: 'assistant', content: "Hi! I'm Sumedh's Assistant. How can I help you today?" };
+const GREETING: Message = { role: 'assistant', content: "At your service. I look after Sumedh's site while he's off building things. Ask me about his work, his stack, or his plants." };
 const HISTORY_KEY = 'sumedh_chat_messages';
 const RATE_KEY = '_sys_tokens_ref';
 const MAX_INPUT = 500;

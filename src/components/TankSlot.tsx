@@ -1,6 +1,4 @@
-import type { SceneId } from '../aquarium/story';
-
-/** On small screens the tank sits in the page here. On wide screens it has its own lane. */
-export function TankSlot({ scene, className = '' }: { scene: SceneId; className?: string }) {
-  return <div data-tank-slot={scene} aria-hidden="true" className={`tank-slot -mx-6 aspect-[10/9] max-h-[60svh] md:mx-auto md:max-w-2xl lg:hidden ${className}`} />;
+/** Small screens: the empty area the tank fills at the start and end of the page. */
+export function TankSlot({ scene, className = '' }: { scene: 'hero' | 'contact'; className?: string }) {
+  return <div data-tank-slot={scene} aria-hidden="true" className={`tank-slot pointer-events-none relative -mx-6 flex-1 md:mx-0 lg:hidden ${className}`} />;
 }

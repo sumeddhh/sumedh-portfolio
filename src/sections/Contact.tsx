@@ -16,7 +16,7 @@ export function Contact() {
   };
 
   return (
-    <section id="contact" className="shell pb-4 pt-28 text-center lg:min-h-[calc(100vh-5.5rem)] lg:pt-[13vh]">
+    <section id="contact" className="shell flex min-h-[calc(100svh-5.5rem)] flex-col pt-24 text-center lg:block lg:min-h-[calc(100vh-5.5rem)] lg:pb-4 lg:pt-[13vh]">
       <h2 className="font-semibold leading-[1.08] tracking-display [font-size:clamp(2.25rem,4.6vw,4.25rem)]">Got something in mind? Say hi.</h2>
       <div className="mt-5 flex text-lg flex-wrap items-center justify-center gap-x-8 gap-y-3">
         <span className="flex items-center gap-1">
@@ -29,7 +29,7 @@ export function Contact() {
           LinkedIn
         </a>
       </div>
-      <TankSlot scene="contact" className="mt-10" />
+      <TankSlot scene="contact" className="mt-10 min-h-[14rem]" />
       {toast}
     </section>
   );

@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import Aquarium from './aquarium/Aquarium';
+import { FeedButton } from './components/FeedButton';
 import { About } from './sections/About';
 import { Contact } from './sections/Contact';
 import { Experience } from './sections/Experience';
@@ -13,6 +14,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 export default function HomePage() {
   const mainRef = useRef<HTMLElement>(null);
+  const feedRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const media = gsap.matchMedia(mainRef);
@@ -34,7 +36,7 @@ export default function HomePage() {
 
   return (
     <>
-      <Aquarium />
+      <Aquarium feedRef={feedRef} />
       <main id="content" ref={mainRef} className="relative z-10">
         <Hero />
         <About />
@@ -43,6 +45,7 @@ export default function HomePage() {
         <Experience />
         <Contact />
       </main>
+      <FeedButton ref={feedRef} />
     </>
   );
 }

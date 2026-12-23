@@ -1,16 +1,14 @@
-import { TankSlot } from '../components/TankSlot';
 import { LINKEDIN } from '../content';
 
 export function About() {
   return (
-    <section id="about" className="shell py-24 lg:min-h-[145vh] lg:py-[22vh]">
+    <section id="about" className="shell py-16 lg:min-h-[145vh] lg:py-[22vh]">
       <div className="lg:ml-[41%]">
         <h2 className="heading">About</h2>
         <p className="mt-6 max-w-[38ch] text-[1.375rem] leading-[1.45] tracking-tight md:text-[1.625rem] lg:mt-8">
           I've been building web apps for 6 years, and right now I'm a frontend engineer at Flockjay. Before that I was at
           GritFeat for over five and a half years. I joined as a junior and grew into a senior contributor.
         </p>
-        <TankSlot scene="about" className="my-12" />
         <div className="mt-14 grid items-end gap-10 sm:grid-cols-[3fr_2fr] lg:mt-16 lg:gap-12">
           <img
             src="/about_portrait.jpg"

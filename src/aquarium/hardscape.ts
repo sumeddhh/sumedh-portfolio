@@ -150,11 +150,12 @@ export function createHardscape(uniforms: Uniforms, clip: THREE.Plane[], detail:
     { key: 'wood' },
   );
 
-  const stones = STONES.map((spec) => {
+  const stones = STONES.map((spec, i) => {
     const mesh = new THREE.Mesh(stoneGeometry(spec, spec.size[1] > 0.3 ? detail : Math.round(detail / 2)), stoneMaterial);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.userData.rest = soilHeight(spec.x, spec.z) + spec.size[1] * 0.42;
+    // The tall stone stands alone at first, so it sits deeper.
+    mesh.userData.rest = soilHeight(spec.x, spec.z) + spec.size[1] * (i === 0 ? 0.26 : 0.42);
     group.add(mesh);
     return mesh;
   });
@@ -169,11 +170,11 @@ export function createHardscape(uniforms: Uniforms, clip: THREE.Plane[], detail:
 
   return {
     group,
-    update(stonesT: number, woodT: number) {
+    update(firstT: number, stonesT: number, woodT: number) {
       stones.forEach((mesh, i) => {
         const spec = STONES[i];
-        const start = i * 0.09;
-        const { show, drop } = lowered(clamp01((stonesT - start) / (1 - 0.09 * (STONES.length - 1))));
+        const start = (i - 1) * 0.1;
+        const { show, drop } = lowered(i === 0 ? firstT : clamp01((stonesT - start) / (1 - 0.1 * (STONES.length - 2))));
         mesh.visible = show > 0.001;
         mesh.scale.setScalar(Math.max(show, 0.001));
         mesh.position.set(spec.x, mesh.userData.rest + (1 - drop) * (TANK.h - 0.1), spec.z);

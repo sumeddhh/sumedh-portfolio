@@ -1,16 +1,19 @@
 import { gsap } from 'gsap';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowDown } from 'lucide-react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { getTheme, subscribeTheme } from '../lib/theme';
 import { hasWebGL, pickQuality } from './quality';
 import type { AquariumScene } from './scene';
 import { StillTank } from './StillTank';
 import { BUILT, EMPTY, MAX_WIDTH_PER_HEIGHT, PLACES, SCENES, SLOT, type SceneId, type TankState } from './story';
-import { compactTimeline, stillChapters, wideTimeline } from './timeline';
+import { compactTimeline, onShelf, stillChapters, wideTimeline } from './timeline';
 
 const WIDE = '(min-width: 1024px)';
 const CALM = '(prefers-reduced-motion: reduce)';
 /** Skips every other frame on 120 Hz screens, which leaves room for scrolling. 60 to 90 Hz draws them all. */
 const FRAME_MS = 10;
+/** A press that moves further than this is a scroll or a drag, not a tap. */
+const TAP_SLOP = 10;
 
 const findSlots = () =>
   new Map(
@@ -24,19 +27,26 @@ const findSlots = () =>
  * The one tank that runs through the page. React only mounts the canvas; everything that
  * moves is a plain object animated by GSAP, so scrolling never re-renders a component.
  */
-export default function Aquarium() {
+export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonElement | null> }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const shelfRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
   const [failed, setFailed] = useState(() => !hasWebGL());
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || failed) return;
+    const shelf = shelfRef.current;
+    const hint = hintRef.current;
+    const feed = feedRef.current;
+    if (!host || !shelf || !hint || !feed || failed) return;
 
     const canvas = document.createElement('canvas');
-    canvas.className = 'block h-full w-full opacity-0 transition-opacity duration-700';
+    canvas.className = 'absolute inset-0 block h-full w-full opacity-0 transition-opacity duration-700';
     const wide = window.matchMedia(WIDE);
     const calm = window.matchMedia(CALM);
-    const state: TankState = { ...PLACES.hero, ...EMPTY };
+    const state: TankState = { ...PLACES.hero, ...EMPTY, shelf: 0 };
+    // On load the tank starts filling by itself. This only holds back what the scroll position allows.
+    const intro = { soil: 1, first: 1, hint: 1 };
     const light = { night: getTheme() === 'dark' ? 1 : 0 };
     const pointer = { x: 0, y: 0 };
     const aim = { x: 0, y: 0, active: false };
@@ -44,7 +54,6 @@ export default function Aquarium() {
     let scene: AquariumScene | null = null;
     let stopTimeline = () => {};
     let ratio = 1;
-    let onScreen = true;
     let dirty = true;
     let disposed = false;
     let slow = 0;
@@ -53,33 +62,44 @@ export default function Aquarium() {
     const resize = () => {
       if (!scene || !canvas.parentElement) return;
       const { clientWidth, clientHeight } = canvas.parentElement;
-      scene.resize(clientWidth, clientHeight, Math.min(window.devicePixelRatio, ratio), wide.matches ? MAX_WIDTH_PER_HEIGHT : 1);
+      scene.resize(clientWidth, clientHeight, Math.min(window.devicePixelRatio, ratio), wide.matches ? MAX_WIDTH_PER_HEIGHT : 1, !wide.matches);
       dirty = true;
     };
 
-    const attach = (parent: HTMLElement | null) => {
-      onScreen = parent !== null;
-      if (!parent || canvas.parentElement === parent) return;
+    const attach = (parent: HTMLElement) => {
+      if (canvas.parentElement === parent) return;
       parent.appendChild(canvas);
       resize();
+    };
+
+    // Stones fade in just above the tank, so nothing falls across the text.
+    const moveShelf = () => {
+      const above = `${(1 - state.shelf) * 100}%`;
+      shelf.style.transform = `translateY(${above})`;
+      canvas.style.maskImage = state.shelf ? `linear-gradient(transparent calc(${above} - 5rem), #000 calc(${above} - 2.5rem))` : '';
     };
 
     const setUp = () => {
       stopTimeline();
       stopTimeline = () => {};
-      if (wide.matches) attach(host);
-      if (calm.matches) {
+      if (!calm.matches) {
+        attach(host);
+        stopTimeline = wide.matches
+          ? wideTimeline(state, () => (dirty = true))
+          : compactTimeline(state, findSlots(), host.clientHeight);
+      } else {
         const slots = findSlots();
         stopTimeline = stillChapters((id) => {
-          Object.assign(state, PLACES[id], BUILT[id], wide.matches ? {} : SLOT);
-          if (!wide.matches) attach(slots.get(id) ?? null);
+          // Small screens: in the page for the first and last chapter, on the shelf in between.
+          const slot = wide.matches ? undefined : slots.get(id);
+          const place = slot ? SLOT : wide.matches ? PLACES[id] : onShelf(id, host.clientHeight);
+          Object.assign(state, PLACES[id], { shelf: 0 }, place, BUILT[id]);
+          attach(slot ?? host);
+          moveShelf();
           dirty = true;
         });
-      } else if (wide.matches) {
-        stopTimeline = wideTimeline(state, () => (dirty = true));
-      } else {
-        stopTimeline = compactTimeline(state, findSlots(), attach);
       }
+      moveShelf();
       dirty = true;
     };
 
@@ -97,10 +117,38 @@ export default function Aquarium() {
       }
     };
 
+    const playIntro = () => {
+      if (calm.matches || window.scrollY > window.innerHeight * 0.3) return;
+      gsap
+        .timeline({ delay: 0.3 })
+        .fromTo(intro, { soil: 0 }, { soil: 1, duration: 1.7, ease: 'power1.inOut' }, 0)
+        .fromTo(intro, { first: 0 }, { first: 1, duration: 1.5, ease: 'none' }, 1.1)
+        .fromTo(intro, { hint: 0 }, { hint: 1, duration: 0.6, ease: 'none' }, 2.3);
+    };
+
+    // The real button is an invisible one that follows the tin, so it works with a keyboard too.
+    const placeFeed = () => {
+      const ready = state.fish > 0.9;
+      feed.toggleAttribute('data-ready', ready);
+      if (!scene || !ready) return;
+      const box = canvas.getBoundingClientRect();
+      const { x, top, bottom } = scene.tinBox();
+      const tall = (bottom - top) * box.height;
+      const half = tall * 0.38;
+      const middle = box.left + x * box.width;
+      feed.style.transform = `translate(${middle - half}px, ${box.top + top * box.height}px)`;
+      feed.style.width = `${half * 2}px`;
+      feed.style.height = `${tall}px`;
+    };
+    const onFeed = () => scene?.pour();
+    const onFeedFocus = () => {
+      if (state.fish < 0.9) window.scrollTo({ top: document.documentElement.scrollHeight });
+    };
+
     let previous = '';
     let last = 0;
     const tick = (time: number) => {
-      if (!scene || !onScreen || document.hidden) return;
+      if (!scene || document.hidden) return;
       const ms = (time - last) * 1000;
       if (ms < FRAME_MS) return;
       last = time;
@@ -111,12 +159,37 @@ export default function Aquarium() {
       }
       const settling = Math.abs(aim.x - pointer.x) + Math.abs(aim.y - pointer.y) > 0.002;
       const alive = !still && (state.growth > 0 || state.water > 0);
-      const now = `${Object.values(state).join()}${light.night}`;
+      const now = [...Object.values(state), ...Object.values(intro), light.night].join();
       if (!dirty && !alive && (still || !settling) && now === previous) return;
       previous = now;
       dirty = false;
-      scene.render({ state, night: light.night, dt: still ? 0 : Math.min(ms / 1000, 0.05), pointer, lure: aim.active });
+      moveShelf();
+      hint.style.opacity = String(intro.hint * Math.max(0, 1 - window.scrollY / (window.innerHeight * 0.15)));
+      const shown = { ...state, soil: Math.min(state.soil, intro.soil), first: Math.min(state.first, intro.first) };
+      scene.render({ state: shown, night: light.night, dt: still ? 0 : Math.min(ms / 1000, 0.05), pointer, lure: aim.active });
+      placeFeed();
       if (!still) watchSpeed(ms);
+    };
+
+    /** The part of the finished tank under the pointer, unless something clickable is in front of it. */
+    const touched = (event: PointerEvent) => {
+      if (!scene || calm.matches || state.fish < 0.9) return null;
+      if ((event.target as Element).closest?.('a, button, input, textarea, .chat-panel')) return null;
+      const box = canvas.getBoundingClientRect();
+      return scene.touch(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
+    };
+
+    let press: { x: number; y: number } | null = null;
+    const onPress = (event: PointerEvent) => {
+      press = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : null;
+    };
+    const onRelease = (event: PointerEvent) => {
+      const tapped = press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP;
+      press = null;
+      if (!tapped) return;
+      const part = touched(event);
+      if (part === 'top') scene?.feed();
+      if (part === 'glass') scene?.tap();
     };
 
     const onPointer = (event: PointerEvent) => {
@@ -124,6 +197,7 @@ export default function Aquarium() {
       aim.x = (event.clientX / window.innerWidth) * 2 - 1;
       aim.y = 1 - (event.clientY / window.innerHeight) * 2;
       aim.active = true;
+      document.documentElement.toggleAttribute('data-over-tank', touched(event) !== null);
     };
     const onLeave = () => {
       aim.active = false;
@@ -138,6 +212,8 @@ export default function Aquarium() {
       dirty = true;
     };
 
+    feed.addEventListener('click', onFeed);
+    feed.addEventListener('focus', onFeedFocus);
     const unsubscribeTheme = subscribeTheme(onTheme);
     const rebuild = gsap.delayedCall(0.2, setUp).pause();
     const observer = new ResizeObserver(() => {
@@ -145,18 +221,19 @@ export default function Aquarium() {
       rebuild.restart(true);
     });
 
+    setUp();
     import('./scene')
       .then(({ createScene }) => {
         if (disposed) return;
         const quality = pickQuality(!wide.matches);
         ratio = quality.pixelRatio;
-        attach(host);
         scene = createScene(canvas, quality);
         // Draw the finished tank once while hidden, so nothing stutters the first time it appears.
-        scene.render({ state: { ...PLACES.contact, ...BUILT.contact }, night: light.night, dt: 0, pointer, lure: false });
+        scene.render({ state: { ...PLACES.contact, ...BUILT.contact, shelf: 0 }, night: light.night, dt: 0, pointer, lure: false });
         setUp();
         resize();
         observer.observe(document.body);
+        playIntro();
         gsap.ticker.add(tick);
         requestAnimationFrame(() => canvas.classList.remove('opacity-0'));
       })
@@ -172,25 +249,41 @@ export default function Aquarium() {
     canvas.addEventListener('webglcontextlost', onLost);
     calm.addEventListener('change', setUp);
     window.addEventListener('pointermove', onPointer, { passive: true });
+    window.addEventListener('pointerdown', onPress);
+    window.addEventListener('pointerup', onRelease);
     document.documentElement.addEventListener('pointerleave', onLeave);
 
     return () => {
       disposed = true;
       gsap.ticker.remove(tick);
-      gsap.killTweensOf(light);
+      gsap.killTweensOf([light, intro]);
       rebuild.kill();
       observer.disconnect();
       stopTimeline();
       unsubscribeTheme();
+      feed.removeEventListener('click', onFeed);
+      feed.removeEventListener('focus', onFeedFocus);
       canvas.removeEventListener('webglcontextlost', onLost);
       calm.removeEventListener('change', setUp);
       window.removeEventListener('pointermove', onPointer);
+      window.removeEventListener('pointerdown', onPress);
+      window.removeEventListener('pointerup', onRelease);
+      document.documentElement.removeAttribute('data-over-tank');
       document.documentElement.removeEventListener('pointerleave', onLeave);
       scene?.dispose();
       canvas.remove();
     };
-  }, [failed]);
+  }, [failed, feedRef]);
 
   if (failed) return <StillTank />;
-  return <div ref={hostRef} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 hidden h-screen lg:block" />;
+  return (
+    <div ref={hostRef} data-tank aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-svh lg:z-0">
+      <div ref={shelfRef} className="tank-shelf absolute inset-0 translate-y-full lg:hidden" />
+      <div className="absolute inset-0 mx-auto max-w-page motion-reduce:hidden">
+        <p ref={hintRef} className="meta absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap opacity-0 lg:bottom-8 lg:left-[74%]">
+          Scroll to build the tank <ArrowDown size={16} />
+        </p>
+      </div>
+    </div>
+  );
 }

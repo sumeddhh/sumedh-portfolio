@@ -1,12 +1,12 @@
 export const EMAIL = 'sumedhbajracharya07@gmail.com';
 export const LINKEDIN = 'https://np.linkedin.com/in/sumedh-bajracharya';
 
+// Keep anything about Flockjay generic: no features, plans or customers.
 export const flockjay = {
   areas: [
-    'AI practice sessions and feedback',
-    'Online courses and learning paths',
-    'Secure content sharing',
-    'In-browser document viewer',
+    'Building new features',
+    'Fixing bugs and making things reliable',
+    'Keeping a big codebase tidy',
   ],
   tech: ['React', 'TypeScript', 'MobX', 'Ant Design'],
 };
@@ -85,13 +85,12 @@ export const experience = [
     company: 'Flockjay',
     place: 'Kathmandu, Nepal (Remote)',
     period: 'August 2026 – Present',
-    summary: 'I work on the frontend of a B2B SaaS product, remotely, with product, design and backend teams.',
+    summary: 'I work remotely on the frontend of a web app for sales teams.',
     highlights: [
-      'Build customer-facing features in a large React and TypeScript codebase.',
-      'Work on AI features, including screens where people can review and override what the AI said.',
-      'Built secure content sharing and an in-browser document viewer.',
-      'Fix reliability problems like lost progress, stale saves and pages that crash on bad data.',
-      'Clean up old code, move it to typed models and keep UI copy consistent.',
+      'Build and improve features in React and TypeScript.',
+      'Fix bugs and make the app more reliable.',
+      'Clean up older code so it stays easy to work on.',
+      'Work closely with product, design and backend.',
     ],
     tech: ['React', 'TypeScript', 'MobX', 'Ant Design', 'styled-components', 'Playwright', 'REST APIs'],
   },

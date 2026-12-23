@@ -27,8 +27,8 @@ const glassFragment = /* glsl */ `
     vec3 N = normalize(vN);
     if (dot(N, V) < 0.0) N = -N;
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    vec3 R = reflect(-V, N);
-    float skew = vW.x * 0.55 + vW.y * 0.5 + vW.z * 0.3 + R.x * 0.6;
+    // Fixed to the glass on purpose: a true reflection slides around whenever the view moves.
+    float skew = vW.x * 0.55 + vW.y * 0.5 + vW.z * 0.3;
     float pane = smoothstep(0.5, 0.62, skew) * smoothstep(1.12, 0.98, skew);
     pane += 0.55 * smoothstep(1.2, 1.26, skew) * smoothstep(1.42, 1.36, skew);
     pane *= smoothstep(0.0, 1.9, vW.y);

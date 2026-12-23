@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { BUILT, DRIFT, PLACES, SCENES, SLOT, type Build, type SceneId, type TankState } from './story';
+import { BUILT, DRIFT, PLACES, SCENES, type Build, type Placement, type SceneId, type TankState } from './story';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -27,12 +27,31 @@ function createTrack(state: TankState) {
 const pick = (scene: SceneId, ...keys: (keyof Build)[]) =>
   Object.fromEntries(keys.map((key) => [key, BUILT[scene][key]])) as Partial<Build>;
 
+/** What gets built in each chapter, between the scroll positions where it arrives and leaves. */
+function build(track: ReturnType<typeof createTrack>, id: SceneId, arrive: number, leave: number, vh: number) {
+  if (id === 'about') {
+    track.to(pick(id, 'stones'), arrive - vh * 0.7, Math.max(arrive + vh * 0.2, leave - vh * 0.12));
+    track.to(pick(id, 'wood'), arrive + vh * 0.02, Math.max(arrive + vh * 0.35, leave + vh * 0.05));
+  }
+  if (id === 'work') track.to(pick(id, 'growth'), arrive - vh * 0.25, leave);
+  if (id === 'stack') {
+    track.to(pick(id, 'cut'), arrive - vh * 0.5, arrive - vh * 0.04, 'sine.inOut');
+    track.to(pick(id, 'roots'), arrive - vh * 0.02, Math.max(arrive + vh * 0.4, leave - vh * 0.1));
+  }
+  if (id === 'experience') {
+    track.to(pick(id, 'cut'), arrive - vh * 0.85, arrive - vh * 0.35, 'sine.inOut');
+    track.to(pick(id, 'roots'), arrive - vh * 0.84, arrive - vh * 0.8);
+    track.to(pick(id, 'water', 'growth'), arrive - vh * 0.2, leave - vh * 0.1);
+  }
+  if (id === 'contact') track.to(pick(id, 'fish'), arrive - vh * 0.6, arrive - vh * 0.02);
+}
+
 /**
  * Wide screens: one scrubbed timeline, measured in scroll pixels. The tank changes lanes
  * as a section arrives, and the building happens while that section is being read.
  */
 export function wideTimeline(state: TankState, onUpdate: () => void) {
-  Object.assign(state, PLACES.hero, BUILT.hero);
+  Object.assign(state, PLACES.hero, BUILT.hero, { shelf: 0 });
   const vh = window.innerHeight;
   const max = Math.max(1, ScrollTrigger.maxScroll(window));
   const track = createTrack(state);
@@ -48,22 +67,7 @@ export function wideTimeline(state: TankState, onUpdate: () => void) {
     const drift = DRIFT[id];
     if (drift && leave > arrive + vh * 0.2) track.to({ az: PLACES[id].az + drift }, arrive - vh * 0.1, leave + vh * 0.06, 'sine.inOut');
 
-    if (id === 'about') {
-      track.to(pick(id, 'soil'), arrive - vh * 0.75, arrive - vh * 0.08);
-      track.to(pick(id, 'stones'), arrive - vh * 0.22, Math.max(arrive + vh * 0.2, leave - vh * 0.12));
-      track.to(pick(id, 'wood'), arrive + vh * 0.02, Math.max(arrive + vh * 0.35, leave + vh * 0.05));
-    }
-    if (id === 'work') track.to(pick(id, 'growth'), arrive - vh * 0.25, leave);
-    if (id === 'stack') {
-      track.to(pick(id, 'cut'), arrive - vh * 0.5, arrive - vh * 0.04, 'sine.inOut');
-      track.to(pick(id, 'roots'), arrive - vh * 0.02, Math.max(arrive + vh * 0.4, leave - vh * 0.1));
-    }
-    if (id === 'experience') {
-      track.to(pick(id, 'cut'), arrive - vh * 0.85, arrive - vh * 0.35, 'sine.inOut');
-      track.to(pick(id, 'roots'), arrive - vh * 0.84, arrive - vh * 0.8);
-      track.to(pick(id, 'water', 'growth'), arrive - vh * 0.2, leave - vh * 0.1);
-    }
-    if (id === 'contact') track.to(pick(id, 'fish'), arrive - vh * 0.6, arrive - vh * 0.02);
+    build(track, id, arrive, leave, vh);
   });
   track.timeline.set({}, {}, max);
 
@@ -76,64 +80,95 @@ export function wideTimeline(state: TankState, onUpdate: () => void) {
   };
 }
 
-/**
- * Small screens: the tank lives inside the page, in a slot per chapter, and the same
- * canvas is handed from slot to slot. Building happens as each slot scrolls into view.
- */
-export function compactTimeline(state: TankState, slots: Map<SceneId, HTMLElement>, onSlot: (slot: HTMLElement | null) => void) {
-  const framed = (id: SceneId): Partial<TankState> => ({ ...SLOT, az: PLACES[id].az, el: PLACES[id].el });
-  Object.assign(state, BUILT.hero, framed('hero'));
-  const vh = window.innerHeight;
-  const max = Math.max(1, ScrollTrigger.maxScroll(window));
-  const track = createTrack(state);
-  const triggers: ScrollTrigger[] = [];
+/** Drawn height of the tank and its centre, both relative to its width. */
+const TALL = 0.86;
+const MIDDLE = 0.4;
+/** On the shelf: space around the tank, and a calmer camera so it reads as standing still. */
+const SHELF_SPACE = 24;
+/** The page finishes fading out this far below the top of an empty area. */
+const FADE_IN = 40;
+/** Room under the tank for the scroll hint in the hero, and the button at the end. */
+const UNDER = { hero: 36, contact: 48 };
+const SHELF_TILT = 10;
+const SHELF_TURN = 0.6;
 
-  let previous = 0;
+/** Screen height with a phone's address bar out of the way. */
+function largestHeight() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;height:100lvh;visibility:hidden';
+  document.body.append(probe);
+  const height = probe.offsetHeight;
+  probe.remove();
+  return height || window.innerHeight;
+}
+
+/** CSS owns the shelf's height, because focused links have to stop above it. */
+const shelfHeight = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom);
+
+/** The tank on its shelf at the bottom of a small screen, in the units of a placement. */
+export function onShelf(id: SceneId, vh: number): Placement & { shelf: number } {
+  const shelf = shelfHeight();
+  const width = (shelf - SHELF_SPACE) / TALL;
+  const { az, el } = PLACES[id];
+  return {
+    x: 0.5,
+    y: (vh - shelf + SHELF_SPACE / 2 + width * MIDDLE) / vh,
+    w: width / window.innerWidth,
+    az: az * SHELF_TURN,
+    el: Math.min(el, SHELF_TILT),
+    shelf: shelf / vh,
+  };
+}
+
+/**
+ * Small screens: the tank stands on a shelf at the bottom the whole way, and the page scrolls
+ * behind it. The shelf is tall in the hero, low while there is something to read, and tall again at the end.
+ */
+export function compactTimeline(state: TankState, slots: Map<SceneId, HTMLElement>, vh: number) {
+  const page = document.documentElement.scrollHeight;
+  const max = Math.max(1, page - vh);
+  // The page ends sooner once the browser's address bar has slid away.
+  const land = Math.max(1, page - largestHeight());
+  const vw = window.innerWidth;
+  // Fills the empty area the page leaves for the tank, as it is on screen at the given scroll position.
+  const inSlot = (id: 'hero' | 'contact', scroll: number) => {
+    const slot = slots.get(id)!;
+    const edge = top(slot) - scroll;
+    const room = slot.offsetHeight - UNDER[id];
+    const width = Math.min(vw * 0.8, (room - SHELF_SPACE) / TALL);
+    const y = edge + (room - width * TALL) / 2 + width * MIDDLE;
+    return { ...PLACES[id], x: 0.5, y: y / vh, w: width / vw, shelf: 1 - (edge + FADE_IN) / vh };
+  };
+
+  Object.assign(state, BUILT.hero, inSlot('hero', 0));
+  const track = createTrack(state);
+  const start = SCENES.map((id) => top(document.getElementById(id)!));
+
   SCENES.forEach((id, i) => {
-    const slot = slots.get(id);
-    if (!slot) return;
-    const y = top(slot);
-    const enter = Math.max(previous, y - vh);
-    const settled = Math.min(max, y + slot.offsetHeight / 2 - vh * 0.48);
-    if (i > 0) {
-      track.to(framed(id), enter - 2, enter - 1);
-      const { soil, stones, wood, ...rest } = BUILT[id];
-      if (id === 'about') {
-        const span = settled - enter;
-        track.to({ soil }, enter + span * 0.15, enter + span * 0.6);
-        track.to({ stones }, enter + span * 0.5, settled + span * 0.15);
-        track.to({ wood }, enter + span * 0.75, settled + span * 0.3);
-      } else if (id === 'stack') {
-        track.to({ cut: rest.cut }, enter, enter + (settled - enter) * 0.5);
-        track.to({ roots: rest.roots }, enter + (settled - enter) * 0.52, settled);
-      } else {
-        track.to({ cut: rest.cut, roots: rest.roots }, enter - 1, enter);
-        track.to({ growth: rest.growth, water: rest.water, fish: rest.fish }, enter + 1, settled);
-      }
+    if (i === 0) return;
+    const last = id === 'contact';
+    const arrive = last ? land : Math.min(start[i], land);
+    const leave = last ? land : Math.max(arrive, start[i + 1] - vh);
+    const { az, el, ...spot } = onShelf(id, vh);
+    if (id === 'about') {
+      track.to({ ...spot, el }, 0, arrive * 0.7, 'sine.inOut');
+      track.to({ az }, 0, arrive, 'sine.inOut');
+    } else if (last) {
+      // The canvas is pinned to the bottom of the screen, so this holds with or without the address bar.
+      track.to(inSlot(id, max), land - vh * 0.5, land, 'sine.inOut');
+    } else {
+      track.to({ az, el }, arrive - vh * 0.6, arrive, 'sine.inOut');
     }
-    previous = y + slot.offsetHeight;
-    triggers.push(
-      ScrollTrigger.create({
-        start: Math.max(0, y - vh * 1.05),
-        end: Math.max(1, y + slot.offsetHeight + vh * 0.05),
-        onToggle: ({ isActive }) => {
-          if (isActive) onSlot(slot);
-          else if (!triggers.some((t) => t.isActive)) onSlot(null);
-        },
-      }),
-    );
+    const drift = DRIFT[id];
+    if (drift && leave > arrive) track.to({ az: az + drift * SHELF_TURN }, arrive, leave);
+    build(track, id, arrive, leave, vh);
   });
   track.timeline.set({}, {}, max);
-  triggers.push(ScrollTrigger.create({ animation: track.timeline, start: 0, end: max, scrub: 0.4 }));
-  track.timeline.progress(Math.min(1, window.scrollY / max));
-  const visible = [...slots.values()].find((slot) => {
-    const box = slot.getBoundingClientRect();
-    return box.bottom > 0 && box.top < vh;
-  });
-  onSlot(visible ?? null);
 
+  const trigger = ScrollTrigger.create({ animation: track.timeline, start: 0, end: max, scrub: 0.35 });
+  track.timeline.progress(Math.min(1, window.scrollY / max));
   return () => {
-    triggers.forEach((t) => t.kill());
+    trigger.kill();
     track.timeline.kill();
   };
 }

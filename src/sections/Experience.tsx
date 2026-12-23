@@ -1,12 +1,10 @@
-import { TankSlot } from '../components/TankSlot';
 import { experience } from '../content';
 
 export function Experience() {
   return (
-    <section id="experience" className="shell py-24 lg:pb-[24vh] lg:pt-[20vh]">
+    <section id="experience" className="shell py-16 lg:pb-[24vh] lg:pt-[20vh]">
       <div className="lg:ml-[43%]">
         <h2 className="heading">Work Experience</h2>
-        <TankSlot scene="experience" className="mt-10" />
         <ol className="mt-12 lg:mt-16">
           {experience.map((job) => (
             <li key={job.company} className="border-t border-line py-12 first:pt-8 last:pb-0">

@@ -15,6 +15,7 @@ export default {
     },
     fontFamily: {
       sans: ['"Hanken Grotesk Variable"', 'system-ui', 'sans-serif'],
+      hand: ['"Gochi Hand"', 'cursive'],
       mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
     extend: {

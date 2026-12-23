@@ -1,11 +1,10 @@
 import { ProjectSketch } from '../components/ProjectSketch';
-import { TankSlot } from '../components/TankSlot';
 import { flockjay, projects } from '../content';
 import { openChat } from '../lib/chat';
 
 export function Work() {
   return (
-    <section id="work" className="shell py-24 lg:pb-[18vh] lg:pt-[20vh]">
+    <section id="work" className="shell py-16 lg:pb-[18vh] lg:pt-[20vh]">
       <div className="lg:w-[57%]">
         <h2 className="heading">Highlighted Work</h2>
 
@@ -13,7 +12,7 @@ export function Work() {
           <p className="text-muted">Where I work now</p>
           <h3 className="mt-2 font-semibold leading-none tracking-[-0.04em] [font-size:clamp(3.25rem,6.6vw,6.25rem)]">Flockjay</h3>
           <p className="mt-6 max-w-[48ch] text-xl leading-normal text-muted">
-            A sales enablement platform. I'm on the frontend team, and these are some of the things I've worked on:
+            A web app that helps sales teams get better at their jobs. I'm on the frontend team, and most of my time goes into:
           </p>
           <ul className="mt-8 border-t border-line">
             {flockjay.areas.map((area) => (
@@ -24,8 +23,6 @@ export function Work() {
           </ul>
           <p className="meta mt-5">{flockjay.tech.join(', ')}</p>
         </article>
-
-        <TankSlot scene="work" className="mt-16" />
 
         <ul className="mt-20 grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:mt-36">
           {projects.map((project, i) => (

@@ -13,6 +13,7 @@ export const setTheme = (theme: Theme) => {
   root.dataset.switching = '';
   root.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111714' : '#f7f7f2');
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', `only ${theme}`);
   try {
     localStorage.setItem(KEY, theme);
   } catch {
