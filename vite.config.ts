@@ -5,16 +5,17 @@ import { POSTS } from './src/blog/posts';
 
 const SITE = 'https://www.sumedhbajracharya.com.np';
 
-const BLOG_PAGES: Record<string, { title: string; description: string }> = {
+const PAGES: Record<string, { title: string; description: string }> = {
   '/blog': { title: 'Blog', description: 'Notes on software engineering, product architecture and AI by Sumedh Bajracharya.' },
+  '/clean': { title: 'Clean the glass', description: 'The water at home is hard, so my fish tank gets stains on the glass. Wipe them off.' },
   ...Object.fromEntries(POSTS.map(({ slug, title, excerpt }) => [`/blog/${slug}`, { title, description: excerpt }])),
 };
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
-/** The home page's HTML with a blog page's own title, description and address. */
+/** The home page's HTML with a page's own title, description and address. */
 function describe(html: string, path: string) {
-  const page = BLOG_PAGES[path];
+  const page = PAGES[path];
   if (!page) return html;
   const title = escape(`${page.title} | Sumedh Bajracharya`);
   const description = escape(page.description);
@@ -25,16 +26,16 @@ function describe(html: string, path: string) {
     .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g, (_, tag) => tag + SITE + path);
 }
 
-/** Search engines and link previews read the HTML before any script runs, so every blog page gets its own file. */
-function blogPages(): Plugin {
+/** Search engines and link previews read the HTML before any script runs, so every page gets its own file. */
+function pages(): Plugin {
   return {
-    name: 'blog-pages',
+    name: 'pages',
     enforce: 'post',
     transformIndexHtml: (html, { originalUrl }) => (originalUrl ? describe(html, originalUrl.replace(/\/?([?#].*)?$/, '')) : html),
     generateBundle(_, bundle) {
       const index = bundle['index.html'];
       if (index?.type !== 'asset') throw new Error('index.html is missing from the build');
-      for (const path of Object.keys(BLOG_PAGES)) {
+      for (const path of Object.keys(PAGES)) {
         this.emitFile({ type: 'asset', fileName: `${path.slice(1)}.html`, source: describe(String(index.source), path) });
       }
     },
@@ -65,5 +66,5 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), ['GROQ_', 'TAVILY_', 'VITE_']);
   for (const [name, value] of Object.entries(env)) process.env[name] ??= value;
 
-  return { plugins: [chatFunction(), blogPages(), react()] };
+  return { plugins: [chatFunction(), pages(), react()] };
 });

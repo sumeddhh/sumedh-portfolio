@@ -48,6 +48,7 @@ export function Work() {
           <p className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
             <a href="/blog" className="link">Read the blog</a>
             <button type="button" onClick={openChat} className="link">Talk to AI</button>
+            <a href="/clean" className="link">Clean my fish tank</a>
           </p>
         </article>
       </div>
