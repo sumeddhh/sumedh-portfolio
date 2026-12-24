@@ -20,67 +20,71 @@ export const projects = [
   {
     id: 'marketing',
     title: 'Marketing Engine',
-    summary: 'A complex visual editor that had to stay easy to use.',
+    summary:
+      'A drag-and-drop workflow builder for marketing campaigns. You connect start, decision and action nodes, run it, and the campaign goes out. Say you fetch all the leads, split them by age, and send each group something that fits. It had undo, saving and optimistic locking, and we kept it smooth with caching and memoization.',
     tech: ['React', 'Canvas UI', 'AI'],
   },
   {
     id: 'healthcare',
-    title: 'Healthcare AI',
-    summary: 'A healthcare platform with strict privacy rules.',
+    title: 'Healthcare App Builder',
+    summary:
+      'A no-code builder for healthcare apps. You drag in dashboards, tables and charts, and connect them to your data. I also worked on privacy, access and the AWS side.',
     tech: ['React', 'Next.js', 'AWS'],
   },
   {
     id: 'care',
     title: 'Care Assistant AI',
-    summary: 'An AI chat assistant that can handle long conversations.',
+    summary:
+      'An AI chat assistant. The hard part was remembering long conversations, keeping token costs down and keeping answers safe, without making it frustrating to use.',
     tech: ['LLM', 'Backend', 'HIPAA'],
-  },
-  {
-    id: 'team',
-    title: 'Team Collaboration',
-    summary: 'Real-time messaging and collaboration for teams.',
-    tech: ['Socket.io', 'Real-time', 'Architecture'],
   },
 ] as const;
 
 export type ProjectId = (typeof projects)[number]['id'];
 
-// `now` is what I use at Flockjay, `before` is what I've worked with previously.
+// `now` is what I use at Flockjay, `before` is what I've worked with previously. `also` is left off the page, but the assistant knows it.
 export const stack = [
   {
     category: 'Frontend',
     now: ['React', 'TypeScript', 'MobX', 'Ant Design', 'styled-components'],
-    before: ['Next.js', 'Vue.js', 'Redux', 'React Query', 'Tailwind CSS', 'ReactFlow', 'GSAP', 'Vite', 'Webpack'],
+    before: ['Next.js', 'Vue', 'Redux', 'React Query', 'Tailwind CSS', 'ReactFlow'],
+    also: ['GSAP', 'Vite', 'Webpack'],
   },
   {
     category: 'Backend',
-    now: ['REST APIs'],
-    before: ['Node.js', 'NestJS', 'Express', 'GraphQL', 'PostgreSQL', 'MongoDB', 'Redis', 'Supabase'],
+    now: [],
+    before: ['Node.js', 'NestJS', 'Express', 'GraphQL', 'PostgreSQL', 'MongoDB'],
+    also: ['Redis', 'Supabase'],
   },
   {
     category: 'Testing',
     now: ['Playwright'],
-    before: ['Cypress', 'Jest', 'Vitest', 'React Testing Library'],
+    before: ['Cypress', 'Jest'],
+    also: ['Vitest', 'React Testing Library'],
+  },
+  {
+    category: 'Cloud',
+    now: [],
+    before: ['AWS', 'Docker', 'GitHub Actions'],
+    also: ['Azure', 'Kubernetes', 'Harness'],
   },
   {
     category: 'AI',
     now: ['Claude Code'],
-    before: ['Codex', 'Cursor', 'LLM APIs', 'Intent recognition', 'Cutting token costs'],
-  },
-  {
-    category: 'Cloud & DevOps',
-    now: [],
-    before: ['AWS', 'Azure', 'Docker', 'Kubernetes', 'GitHub Actions', 'Harness'],
+    before: [],
+    also: ['Codex', 'Cursor', 'LLM APIs', 'Intent recognition', 'Cutting token costs'],
   },
   {
     category: 'Auth & security',
     now: [],
-    before: ['OAuth', 'JWT', 'AWS Cognito', 'HIPAA requirements'],
+    before: [],
+    also: ['OAuth', 'JWT', 'AWS Cognito', 'HIPAA requirements'],
   },
   {
     category: 'Design',
     now: [],
-    before: ['Figma', 'Adobe XD', 'Storybook', 'Design systems', 'Usability testing'],
+    before: [],
+    also: ['Figma', 'Adobe XD', 'Storybook', 'Design systems', 'Usability testing'],
   },
 ];
 

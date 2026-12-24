@@ -32,7 +32,7 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   return (
-    <header className="header-fade fixed inset-x-0 top-0 z-40 pb-6">
+    <header className="header-fade fixed inset-x-0 top-0 z-40">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-6 focus:top-4 focus:z-10 focus:bg-page focus:px-3 focus:py-2">
         Skip to content
       </a>

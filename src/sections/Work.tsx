@@ -24,18 +24,20 @@ export function Work() {
           <p className="meta mt-5">{flockjay.tech.join(', ')}</p>
         </article>
 
-        <ul className="mt-20 grid gap-x-8 gap-y-16 sm:grid-cols-2 lg:mt-28">
-          {projects.map((project, i) => (
-            <li key={project.id} className={`project ${i % 2 ? 'sm:mt-24' : ''}`}>
+        <ul className="mt-20 space-y-16 lg:mt-28">
+          {projects.map((project) => (
+            <li key={project.id} className="project grid items-start gap-x-8 gap-y-4 sm:grid-cols-2">
               <div className="overflow-hidden rounded-lg bg-surface">
                 <ProjectSketch id={project.id} />
               </div>
-              <div className="mt-4 flex items-baseline justify-between gap-4">
-                <h3 className="text-xl font-semibold tracking-tight">{project.title}</h3>
-                <span className="meta shrink-0">Under NDA</span>
+              <div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <h3 className="text-xl font-semibold tracking-tight">{project.title}</h3>
+                  <span className="meta shrink-0">Under NDA</span>
+                </div>
+                <p className="mt-1.5 text-muted">{project.summary}</p>
+                <p className="meta mt-3">{project.tech.join(', ')}</p>
               </div>
-              <p className="mt-1.5 text-muted">{project.summary}</p>
-              <p className="meta mt-3">{project.tech.join(', ')}</p>
             </li>
           ))}
         </ul>

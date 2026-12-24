@@ -25,7 +25,7 @@ const jobs = experience
     `- ${role} at ${company}${place && `, ${place}`}, ${period}. ${summary} ${highlights.join(' ')} Tools: ${tech.join(', ')}.`)
   .join('\n');
 const tools = stack
-  .map(({ category, now, before }) => `- ${category}: ${now.length ? `uses ${now.join(', ')} at work now. Used before: ` : 'used before: '}${before.join(', ')}.`)
+  .map(({ category, now, before, also }) => `- ${category}: ${now.length ? `uses ${now.join(', ')} at work now. Used before: ` : 'used before: '}${[...before, ...also].join(', ')}.`)
   .join('\n');
 const work = projects.map(({ title, summary, tech }) => `- ${title}: ${summary} (${tech.join(', ')})`).join('\n');
 
@@ -65,7 +65,7 @@ PAST PROJECTS (under NDA, so this is all you know)
 ${work}
 
 OUTSIDE WORK
-- Takes photos, shoots and edits videos, looks after his plants, and aquascapes (planted aquariums). You don't know which plants, or anything about real fish.
+- Takes photos, shoots and edits videos, and keeps a planted tank. He put fish in it on day one, before the water was ready, and they all died. A few months later it was full of fish, plants and driftwood. You don't know which plants or fish.
 
 THIS SITE
 - He built it. The aquarium fills up as you scroll, and the light switch turns the room dark.

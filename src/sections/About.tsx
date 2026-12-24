@@ -24,7 +24,10 @@ export function About() {
               Frontend is my main thing, but I've also worked on backends, done UX, mentored junior engineers and helped
               with hiring.
             </p>
-            <p>Outside work I take photos, shoot and edit videos, and look after my plants and aquascapes.</p>
+            <p>
+              Outside work I take photos, shoot and edit videos, and keep a planted tank. I put fish in it on day one,
+              before the water was ready, and they all died. A few months later it was full of fish, plants and driftwood.
+            </p>
             <p>
               <a href={LINKEDIN} target="_blank" rel="noopener noreferrer" className="link">LinkedIn</a>
             </p>

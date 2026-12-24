@@ -154,9 +154,21 @@ body::before {
   [data-theme='dark'] body::before { opacity: 0.03; }
 }
 
-/* Fixed header fades into the page instead of sitting on a panel. */
+/*
+ * Fixed header that fades into the page below it. The bar itself needs a solid colour: iPhone Safari uses it
+ * to cover the page behind the status bar, and ignores gradients.
+ */
 .header-fade {
-  background: linear-gradient(var(--page) 55%, transparent);
+  background-color: var(--page);
+}
+
+.header-fade::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 1.5rem;
+  background: linear-gradient(var(--page), transparent);
+  pointer-events: none;
 }
 
 /* Small screens: the tank waits in the bottom corner, so focused links stop above it. This also sets its size. */
@@ -253,23 +265,20 @@ html:not(:has([data-tank])) .feed {
   mask-composite: intersect;
 }
 
-/* Project posters keep their own colours in both themes, and act out what the product does on hover. */
-[data-theme='dark'] .poster {
-  filter: brightness(0.86);
-}
-
-.poster g {
-  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+/* Project sketches act out what the product does on hover. */
+.sketch g {
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (hover: hover) {
-  .arrive { opacity: 0; transform: translateY(10px); }
-  .project:hover .arrive { opacity: 1; transform: none; }
-  .project:hover .leave { opacity: 0; }
-  .unlocked { transform: translateY(-16px); }
-  .project:hover .unlocked { transform: none; }
-  .project:hover .drag { transform: translate(8px, 28px); }
-  .project:hover .scroll-up { transform: translateY(-74px); }
+  .drag { transform: translate(-26px, -20px); }
+  .project:hover .drag { transform: none; }
+  .project:hover .scroll-up { transform: translateY(-48px); }
+  .project:hover .flow { stroke: var(--accent); stroke-dasharray: 6; animation: flow 0.6s linear infinite; }
+}
+
+@keyframes flow {
+  to { stroke-dashoffset: -12; }
 }
 
 .chat-panel {

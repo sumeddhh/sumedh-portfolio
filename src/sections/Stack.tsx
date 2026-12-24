@@ -11,13 +11,14 @@ export function Stack() {
         </p>
         <p className="mt-14 text-xl text-muted lg:mt-20">And what I've worked with before:</p>
         <dl className="mt-5 border-t border-line">
-          {stack.map(({ category, before }) => (
+          {stack.filter(({ before }) => before.length).map(({ category, before }) => (
             <div key={category} className="grid gap-x-8 gap-y-1 border-b border-line py-4 md:grid-cols-[10.5rem_1fr]">
               <dt className="text-muted">{category}</dt>
               <dd>{before.join(', ')}</dd>
             </div>
           ))}
         </dl>
+        <p className="mt-5 text-muted">Plus plenty more over the years, depending on the client.</p>
       </div>
     </section>
   );
