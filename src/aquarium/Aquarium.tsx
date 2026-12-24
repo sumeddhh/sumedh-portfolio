@@ -289,8 +289,10 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
   }, [failed, feedRef]);
 
   if (failed) return <StillTank />;
+  // Only its children are visible. Otherwise iPhone Safari takes the shelf's colour for a bottom bar, and keeps
+  // painting it around the address bar, which cuts the page off there.
   return (
-    <div ref={hostRef} data-tank aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-svh lg:z-0">
+    <div ref={hostRef} data-tank aria-hidden="true" className="pointer-events-none invisible fixed inset-x-0 bottom-0 z-20 h-svh lg:z-0 [&>*]:visible">
       <div ref={shelfRef} className="tank-shelf absolute inset-0 translate-y-full lg:hidden" />
       <div className="absolute inset-0 mx-auto max-w-page motion-reduce:hidden">
         <p ref={hintRef} className="meta absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap opacity-0 lg:bottom-8 lg:left-[74%]">
