@@ -2,11 +2,11 @@ import { gsap } from 'gsap';
 import { ArrowDown } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { getTheme, subscribeTheme } from '../lib/theme';
-import { hasWebGL, pickQuality } from './quality';
+import { hasWebGL, measureFrameTime, pickQuality } from './quality';
 import type { AquariumScene } from './scene';
 import { StillTank } from './StillTank';
 import { BUILT, EMPTY, MAX_WIDTH_PER_HEIGHT, PLACES, SCENES, SLOT, type SceneId, type TankState } from './story';
-import { compactTimeline, onShelf, stillChapters, wideTimeline } from './timeline';
+import { compactTimeline, inCorner, MIDDLE, stillChapters, wideTimeline } from './timeline';
 
 const WIDE = '(min-width: 1024px)';
 const CALM = '(prefers-reduced-motion: reduce)';
@@ -54,9 +54,11 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
     let scene: AquariumScene | null = null;
     let stopTimeline = () => {};
     let ratio = 1;
+    let solid = 0;
     let dirty = true;
     let disposed = false;
     let slow = 0;
+    let slowMs = 24;
     let frames = 0;
 
     const resize = () => {
@@ -72,11 +74,18 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
       resize();
     };
 
-    // Stones fade in just above the tank, so nothing falls across the text.
-    const moveShelf = () => {
-      const above = `${(1 - state.shelf) * 100}%`;
-      shelf.style.transform = `translateY(${above})`;
-      canvas.style.maskImage = state.shelf ? `linear-gradient(transparent calc(${above} - 5rem), #000 calc(${above} - 2.5rem))` : '';
+    // Small screens: what keeps the page's text out of the tank. A shelf across the screen, or a solid tank in the corner.
+    const placeBackdrop = () => {
+      const pinned = !wide.matches && canvas.parentElement === host;
+      const shelfTop = (1 - state.shelf) * host.clientHeight;
+      const tankTop = state.y * host.clientHeight - state.w * host.clientWidth * MIDDLE;
+      shelf.style.transform = `translateY(${shelfTop}px)`;
+      shelf.style.opacity = String(Math.min(1, state.shelf * 12));
+      // As soon as the tank rises above the shelf's fade, the page would show through the glass.
+      solid = pinned ? Math.min(1, Math.max(0, (shelfTop - tankTop - 40) / 24)) : 0;
+      // Stones fade in just above the tank, so nothing falls across the text.
+      const top = Math.min(shelfTop, tankTop - 12);
+      canvas.style.maskImage = pinned ? `linear-gradient(transparent calc(${top}px - 3rem), #000 calc(${top}px - 1.5rem))` : '';
     };
 
     const setUp = () => {
@@ -90,23 +99,23 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
       } else {
         const slots = findSlots();
         stopTimeline = stillChapters((id) => {
-          // Small screens: in the page for the first and last chapter, on the shelf in between.
+          // Small screens: in the page for the first and last chapter, in the corner in between.
           const slot = wide.matches ? undefined : slots.get(id);
-          const place = slot ? SLOT : wide.matches ? PLACES[id] : onShelf(id, host.clientHeight);
+          const place = slot ? SLOT : wide.matches ? PLACES[id] : inCorner(host.clientHeight);
           Object.assign(state, PLACES[id], { shelf: 0 }, place, BUILT[id]);
           attach(slot ?? host);
-          moveShelf();
+          placeBackdrop();
           dirty = true;
         });
       }
-      moveShelf();
+      placeBackdrop();
       dirty = true;
     };
 
     // Struggling devices step down: resolution first, then shadows.
     const watchSpeed = (ms: number) => {
       if (++frames < 40 || ms > 250) return;
-      slow = ms > 24 ? slow + 1 : Math.max(0, slow - 2);
+      slow = ms > slowMs ? slow + 1 : Math.max(0, slow - 2);
       if (slow < 45) return;
       slow = 0;
       if (ratio > 1) {
@@ -163,10 +172,10 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
       if (!dirty && !alive && (still || !settling) && now === previous) return;
       previous = now;
       dirty = false;
-      moveShelf();
+      placeBackdrop();
       hint.style.opacity = String(intro.hint * Math.max(0, 1 - window.scrollY / (window.innerHeight * 0.15)));
       const shown = { ...state, soil: Math.min(state.soil, intro.soil), first: Math.min(state.first, intro.first) };
-      scene.render({ state: shown, night: light.night, dt: still ? 0 : Math.min(ms / 1000, 0.05), pointer, lure: aim.active });
+      scene.render({ state: shown, night: light.night, solid, dt: still ? 0 : Math.min(ms / 1000, 0.05), pointer, lure: aim.active });
       placeFeed();
       if (!still) watchSpeed(ms);
     };
@@ -223,13 +232,17 @@ export default function Aquarium({ feedRef }: { feedRef: RefObject<HTMLButtonEle
 
     setUp();
     import('./scene')
-      .then(({ createScene }) => {
+      .then(async ({ createScene }) => {
         if (disposed) return;
         const quality = pickQuality(!wide.matches);
+        const created = createScene(canvas, quality);
+        const [frameTime] = await Promise.all([measureFrameTime(), created.warmUp()]);
+        if (disposed) return created.dispose();
+        slowMs = Math.min(48, Math.max(24, frameTime * 1.4));
         ratio = quality.pixelRatio;
-        scene = createScene(canvas, quality);
+        scene = created;
         // Draw the finished tank once while hidden, so nothing stutters the first time it appears.
-        scene.render({ state: { ...PLACES.contact, ...BUILT.contact, shelf: 0 }, night: light.night, dt: 0, pointer, lure: false });
+        scene.render({ state: { ...PLACES.contact, ...BUILT.contact, shelf: 0 }, night: light.night, solid: 1, dt: 0, pointer, lure: false });
         setUp();
         resize();
         observer.observe(document.body);

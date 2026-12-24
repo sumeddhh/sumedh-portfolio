@@ -9,6 +9,8 @@ export interface Uniforms {
   uRoots: THREE.IUniform<number>;
   /** Water surface height in world units, 0 when dry. */
   uLevel: THREE.IUniform<number>;
+  /** 1 when the tank stands in front of the page, so nothing shows through the glass. */
+  uSolid: THREE.IUniform<number>;
 }
 
 export const createUniforms = (): Uniforms => ({
@@ -18,6 +20,7 @@ export const createUniforms = (): Uniforms => ({
   uGrowth: { value: 0 },
   uRoots: { value: 0 },
   uLevel: { value: 0 },
+  uSolid: { value: 0 },
 });
 
 export const NOISE = /* glsl */ `

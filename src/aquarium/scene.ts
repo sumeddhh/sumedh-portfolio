@@ -26,6 +26,8 @@ export interface Frame {
   dt: number;
   /** Pointer in the viewport, -1 to 1, already smoothed. */
   pointer: { x: number; y: number };
+  /** 0 to 1: how much the tank hides the page behind it. */
+  solid: number;
   /** Whether the pointer should attract the fish. */
   lure: boolean;
 }
@@ -111,6 +113,24 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   };
 
   return {
+    /**
+     * Compiles the shaders in the background. Safari can take seconds over this on a first visit,
+     * and drawing before it's done freezes the page.
+     */
+    async warmUp() {
+      const meshes: THREE.Mesh[] = [];
+      scene.traverse((object) => object instanceof THREE.Mesh && meshes.push(object));
+      const isCut = ({ material }: THREE.Mesh) => Boolean((material as THREE.Material).clippingPlanes);
+      const compile = (mesh: THREE.Mesh) => renderer.compileAsync(mesh, camera, scene);
+      const whole = meshes.filter((mesh) => !isCut(mesh)).map(compile);
+      // Compiling uses the number of clipping planes from the last render, so an empty one sets it for the cut materials.
+      renderer.clippingPlanes = clip;
+      renderer.render(new THREE.Scene(), camera);
+      const cutAway = meshes.filter(isCut).map(compile);
+      renderer.clippingPlanes = [];
+      await Promise.all([...whole, ...cutAway]);
+    },
+
     resize(w: number, h: number, ratio: number, widthPerHeight: number, small: boolean) {
       compact = small;
       maxWidthPerHeight = widthPerHeight;
@@ -147,10 +167,12 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
     },
 
     render(frame: Frame) {
-      const { state, night, dt } = frame;
+      const { state, night, solid, dt } = frame;
       time += dt;
       uniforms.uTime.value = time;
       uniforms.uNight.value = night;
+      uniforms.uSolid.value = solid;
+      tank.backing.visible = solid > 0;
       uniforms.uSoil.value = state.soil;
       uniforms.uGrowth.value = state.growth;
       uniforms.uRoots.value = state.roots;

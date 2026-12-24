@@ -113,8 +113,30 @@ export function createTank(uniforms: Uniforms) {
   mat.position.y = -0.03;
   group.add(mat);
 
+  // The inside walls in the page's colours, for when the tank stands in front of a photo or text.
+  const backing = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0),
+    new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, uDay: { value: new THREE.Color('#f7f7f2') }, uDark: { value: new THREE.Color('#111714') } },
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform vec3 uDay, uDark;
+        uniform float uNight, uSolid;
+        void main() {
+          gl_FragColor = vec4(mix(uDay, uDark, uNight), uSolid);
+          #include <colorspace_fragment>
+        }
+      `,
+    }),
+  );
+  group.add(backing);
+
   return {
     group,
+    backing,
     /** The side pane nearer the camera has to draw last. */
     sort(azimuth: number) {
       left.renderOrder = azimuth < 0 ? 8 : 1;
@@ -226,7 +248,7 @@ export function createGround(uniforms: Uniforms) {
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uNight;
+        uniform float uNight, uSolid;
         varying vec2 vP;
         float box(vec2 p, vec2 b) {
           vec2 q = abs(p) - b;
@@ -241,7 +263,7 @@ export function createGround(uniforms: Uniforms) {
           vec3 color = mix(vec3(0.10, 0.14, 0.11), mix(vec3(0.47, 0.72, 0.60), vec3(0.01, 0.02, 0.015), near), uNight);
           // A little noise hides the banding a soft shadow gets in 8 bits.
           float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 90.0;
-          float alpha = mix(day, max(night, spill * spill * 0.24), uNight);
+          float alpha = mix(day, max(night, spill * spill * 0.24 * (1.0 - uSolid)), uNight);
           gl_FragColor = vec4(color, alpha + dither * smoothstep(0.0, 0.02, alpha));
           #include <colorspace_fragment>
         }

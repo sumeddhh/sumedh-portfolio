@@ -34,7 +34,7 @@ export interface Build {
 }
 
 export type TankState = Placement & Build & {
-  /** Small screens: height of the shelf the tank stands on, as a fraction of the viewport. */
+  /** Small screens: height of the shelf the tank stands on, as a fraction of the viewport. 0 when it is in the corner. */
   shelf: number;
 };
 
@@ -66,7 +66,7 @@ export const PLACES: Record<SceneId, Placement> = {
 /** Framing when the canvas sits inside a slot in the page, for reduced motion on small screens. */
 export const SLOT = { x: 0.5, y: 0.48, w: 0.8, shelf: 0 };
 
-/** Slow turn while a chapter is being read, so the tank is never a still image. */
+/** Wide screens: slow turn while a chapter is being read, so the tank is never a still image. */
 export const DRIFT: Partial<Record<SceneId, number>> = {
   about: 14,
   work: 22,

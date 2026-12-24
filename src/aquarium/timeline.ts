@@ -82,15 +82,16 @@ export function wideTimeline(state: TankState, onUpdate: () => void) {
 
 /** Drawn height of the tank and its centre, both relative to its width. */
 const TALL = 0.86;
-const MIDDLE = 0.4;
-/** On the shelf: space around the tank, and a calmer camera so it reads as standing still. */
-const SHELF_SPACE = 24;
+export const MIDDLE = 0.4;
+/** Space above and below the tank together. */
+const SPACE = 24;
+/** In the corner: one fixed view, so the tank stands still while people read. */
+const CORNER_VIEW = { az: -18, el: 10 };
+const CORNER_MARGIN = 20;
 /** The page finishes fading out this far below the top of an empty area. */
 const FADE_IN = 40;
 /** Room under the tank for the scroll hint in the hero, and the button at the end. */
 const UNDER = { hero: 36, contact: 48 };
-const SHELF_TILT = 10;
-const SHELF_TURN = 0.6;
 
 /** Screen height with a phone's address bar out of the way. */
 function largestHeight() {
@@ -102,27 +103,25 @@ function largestHeight() {
   return height || window.innerHeight;
 }
 
-/** CSS owns the shelf's height, because focused links have to stop above it. */
-const shelfHeight = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom);
+/** CSS owns the height of the corner tank, because focused links have to stop above it. */
+const cornerHeight = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom);
 
-/** The tank on its shelf at the bottom of a small screen, in the units of a placement. */
-export function onShelf(id: SceneId, vh: number): Placement & { shelf: number } {
-  const shelf = shelfHeight();
-  const width = (shelf - SHELF_SPACE) / TALL;
-  const { az, el } = PLACES[id];
+/** The small tank in the bottom right corner of a small screen, in the units of a placement. */
+export function inCorner(vh: number): Placement & { shelf: number } {
+  const room = cornerHeight();
+  const width = (room - SPACE) / TALL;
   return {
-    x: 0.5,
-    y: (vh - shelf + SHELF_SPACE / 2 + width * MIDDLE) / vh,
+    ...CORNER_VIEW,
+    x: 1 - (CORNER_MARGIN + width / 2) / window.innerWidth,
+    y: (vh - room + SPACE / 2 + width * MIDDLE) / vh,
     w: width / window.innerWidth,
-    az: az * SHELF_TURN,
-    el: Math.min(el, SHELF_TILT),
-    shelf: shelf / vh,
+    shelf: 0,
   };
 }
 
 /**
- * Small screens: the tank stands on a shelf at the bottom the whole way, and the page scrolls
- * behind it. The shelf is tall in the hero, low while there is something to read, and tall again at the end.
+ * Small screens: the tank stands on a shelf at the bottom in the hero and at the end, and the page
+ * scrolls behind it. While there is something to read it waits in the corner, with text beside it.
  */
 export function compactTimeline(state: TankState, slots: Map<SceneId, HTMLElement>, vh: number) {
   const page = document.documentElement.scrollHeight;
@@ -135,7 +134,7 @@ export function compactTimeline(state: TankState, slots: Map<SceneId, HTMLElemen
     const slot = slots.get(id)!;
     const edge = top(slot) - scroll;
     const room = slot.offsetHeight - UNDER[id];
-    const width = Math.min(vw * 0.8, (room - SHELF_SPACE) / TALL);
+    const width = Math.min(vw * 0.8, (room - SPACE) / TALL);
     const y = edge + (room - width * TALL) / 2 + width * MIDDLE;
     return { ...PLACES[id], x: 0.5, y: y / vh, w: width / vw, shelf: 1 - (edge + FADE_IN) / vh };
   };
@@ -149,18 +148,11 @@ export function compactTimeline(state: TankState, slots: Map<SceneId, HTMLElemen
     const last = id === 'contact';
     const arrive = last ? land : Math.min(start[i], land);
     const leave = last ? land : Math.max(arrive, start[i + 1] - vh);
-    const { az, el, ...spot } = onShelf(id, vh);
-    if (id === 'about') {
-      track.to({ ...spot, el }, 0, arrive * 0.7, 'sine.inOut');
-      track.to({ az }, 0, arrive, 'sine.inOut');
-    } else if (last) {
+    if (id === 'about') track.to(inCorner(vh), 0, arrive * 0.7, 'sine.inOut');
+    if (last) {
       // The canvas is pinned to the bottom of the screen, so this holds with or without the address bar.
       track.to(inSlot(id, max), land - vh * 0.5, land, 'sine.inOut');
-    } else {
-      track.to({ az, el }, arrive - vh * 0.6, arrive, 'sine.inOut');
     }
-    const drift = DRIFT[id];
-    if (drift && leave > arrive) track.to({ az: az + drift * SHELF_TURN }, arrive, leave);
     build(track, id, arrive, leave, vh);
   });
   track.timeline.set({}, {}, max);
