@@ -34,7 +34,8 @@ export interface Frame {
   inside?: { camera: THREE.PerspectiveCamera; lure: THREE.Vector3 | null };
 }
 
-export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
+/** `close` adds detail that only shows from inside the tank: veins, scales, and the surface seen from below. */
+export function createScene(canvas: HTMLCanvasElement, quality: Quality, close = false) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -59,10 +60,18 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   const hardscape = createHardscape(uniforms, clip, quality.stoneDetail);
   const plants = createPlants(uniforms, clip, quality.density, quality.shadows);
   const water = createWater(uniforms);
-  const fish = createFish(uniforms, quality.fish);
+  const fish = createFish(uniforms, quality.fish, close);
   const food = createFood(uniforms);
   const tin = createTin((x) => food.drop(x));
   scene.add(createGround(uniforms), tank.group, lamp.group, substrate.group, hardscape.group, plants.group, water.group, fish.group, food.group, tin.group);
+
+  if (close) {
+    // Down on the table, where you can see what it stands on.
+    tin.group.position.y = -0.058;
+    scene.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.material.defines = { ...object.material.defines, CLOSE_UP: '' };
+    });
+  }
 
   // One key light plays both parts: window sun by day, tank lamp by night.
   const key = new THREE.DirectionalLight();
@@ -122,10 +131,10 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
      * and drawing before it's done freezes the page.
      */
     async warmUp() {
-      const meshes: THREE.Mesh[] = [];
-      scene.traverse((object) => object instanceof THREE.Mesh && meshes.push(object));
-      const isCut = ({ material }: THREE.Mesh) => Boolean((material as THREE.Material).clippingPlanes);
-      const compile = (mesh: THREE.Mesh) => renderer.compileAsync(mesh, camera, scene);
+      const meshes: (THREE.Mesh | THREE.Points)[] = [];
+      scene.traverse((object) => (object instanceof THREE.Mesh || object instanceof THREE.Points) && meshes.push(object));
+      const isCut = ({ material }: THREE.Mesh | THREE.Points) => Boolean((material as THREE.Material).clippingPlanes);
+      const compile = (mesh: THREE.Mesh | THREE.Points) => renderer.compileAsync(mesh, camera, scene);
       const whole = meshes.filter((mesh) => !isCut(mesh)).map(compile);
       // Compiling uses the number of clipping planes from the last render, so an empty one sets it for the cut materials.
       renderer.clippingPlanes = clip;
@@ -209,7 +218,7 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
         const hit = ray.ray.intersectPlane(plane, lure);
         if (hit && Math.abs(hit.x) < TANK.w / 2 + 0.2 && hit.y > 0.3 && hit.y < TANK.h + 0.3) lured = hit;
       }
-      fish.update(state.fish * (state.water > 0.75 ? 1 : 0), Math.min(dt, 0.05), time, lured, food.flakes);
+      fish.update(state.fish * (state.water > 0.75 ? 1 : 0), Math.min(dt, 0.05), time, lured, food.flakes, inside?.camera.position);
       food.update(dt, time);
       tin.update(dt === 0 ? 0 : THREE.MathUtils.smoothstep(state.fish, 0.5, 1), compact, night, dt);
 

@@ -7,9 +7,9 @@ import { INNER } from './tank';
 import { FULL } from './water';
 
 /** Ember tetra, nose along +X, one unit long. */
-function fishGeometry() {
-  const rings = 16;
-  const sides = 10;
+function fishGeometry(close: boolean) {
+  const rings = close ? 28 : 16;
+  const sides = close ? 24 : 10;
   const positions: number[] = [];
   const colors: number[] = [];
   const index: number[] = [];
@@ -52,7 +52,7 @@ function fishGeometry() {
     return push(geometry, '#d9541f');
   };
   const eye = (z: number, r: number, hex: string) => {
-    const geometry = new THREE.SphereGeometry(r, 8, 6).translate(0.36, 0.032, z);
+    const geometry = new THREE.SphereGeometry(r, close ? 18 : 8, close ? 12 : 6).translate(0.36, 0.032, z);
     geometry.deleteAttribute('uv');
     return push(geometry, hex);
   };
@@ -65,6 +65,29 @@ function fishGeometry() {
     eye(0.062, 0.017, '#15120f'), eye(-0.062, 0.017, '#15120f'),
   ]);
 }
+
+/** Scales, a gill, a shiny stripe and fin rays. They fade out before they get too small to draw. */
+const SKIN = /* glsl */ `
+  #ifdef CLOSE_UP
+    float near = 1.0 - smoothstep(0.2, 0.55, fwidth(vFish.x) * 40.0);
+    if (abs(vFish.z) < 0.0005) {
+      vec2 root = vFish.x < -0.2 ? vec2(-0.16, 0.0) : vec2(0.04, 0.0);
+      float ray = sin(atan(vFish.y - root.y, root.x - vFish.x) * 46.0);
+      diffuseColor.rgb *= 1.0 + near * ray * 0.22;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.52, 0.2), 0.35 * smoothstep(0.05, 0.3, distance(vFish.xy, root)));
+    } else if (distance(vFish.xy, vec2(0.36, 0.032)) > 0.0275) {
+      vec2 cell = vFish.xy * vec2(40.0, 48.0);
+      cell.x += 0.5 * mod(floor(cell.y), 2.0);
+      float scale = smoothstep(0.62, 0.3, length(fract(cell) - vec2(0.62, 0.5)));
+      float body = smoothstep(0.24, 0.16, vFish.x);
+      diffuseColor.rgb *= 1.0 + near * body * (scale * 0.34 - 0.2);
+      float gill = smoothstep(0.012, 0.0, abs(distance(vFish.xy, vec2(0.33, 0.0)) - 0.12)) * step(vFish.x, 0.3) * smoothstep(0.075, 0.03, abs(vFish.y));
+      diffuseColor.rgb *= 1.0 - near * gill * 0.35;
+      float stripe = smoothstep(0.022, 0.0, abs(vFish.y - 0.028)) * smoothstep(-0.25, 0.0, vFish.x) * body;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.66, 0.36), stripe * 0.5);
+    }
+  #endif
+`;
 
 interface Fish {
   position: THREE.Vector3;
@@ -80,18 +103,23 @@ interface Fish {
 const CRUISE = 0.44;
 const HUNGRY = 0.95;
 const FLEE = 1.9;
+/** How close they come to `eye`, from the middle of the fish. */
+const POLITE = 0.24;
 /** Food below this is lost among the plants. */
 const REACH = 0.8;
 
-export function createFish(uniforms: Uniforms, count: number) {
+export function createFish(uniforms: Uniforms, count: number, close: boolean) {
   const random = seeded(301);
-  const geometry = fishGeometry();
+  const geometry = fishGeometry(close);
   const seeds = new Float32Array(count).map(() => random());
   geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
   const material = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide }), uniforms, {
     key: 'fish',
-    vertexHead: 'attribute float aSeed;',
+    vertexHead: 'attribute float aSeed; varying vec3 vFish;',
+    fragmentHead: 'varying vec3 vFish;',
+    color: SKIN,
     vertex: /* glsl */ `
+      vFish = position;
       float back = smoothstep(0.35, -0.5, position.x);
       transformed.z += sin(uTime * (8.0 + aSeed * 3.0) + position.x * 5.0 + aSeed * 40.0) * 0.085 * back * back;
     `,
@@ -135,8 +163,8 @@ export function createFish(uniforms: Uniforms, count: number) {
       });
     },
 
-    /** `lure` is a point in the tank the school gets curious about, or null. */
-    update(amount: number, dt: number, time: number, lure: THREE.Vector3 | null, food: Flake[]) {
+    /** `lure` is a point in the tank the school gets curious about, or null. Nobody swims through `eye`. */
+    update(amount: number, dt: number, time: number, lure: THREE.Vector3 | null, food: Flake[], eye?: THREE.Vector3) {
       mesh.visible = amount > 0.001;
       if (!mesh.visible) return;
       goal.set(Math.sin(time * 0.17) * 1.1, 1.22 + Math.sin(time * 0.23) * 0.26, 0.38 + Math.cos(time * 0.13) * 0.22);
@@ -166,6 +194,10 @@ export function createFish(uniforms: Uniforms, count: number) {
           const gap = away.length();
           if (gap < 0.34 && gap > 0) steer.addScaledVector(away, ((0.34 - gap) / gap) * (meal ? 0.8 : 1.7));
         }
+        if (eye) {
+          const gap = away.copy(position).sub(eye).length();
+          if (gap < POLITE * 1.8 && gap > 0) steer.addScaledVector(away, ((POLITE * 1.8 - gap) / gap) * 6);
+        }
         // Turn before the glass, and stay above the stones.
         steer.x -= Math.max(0, Math.abs(position.x) - bound.x + 0.3) * Math.sign(position.x) * 3;
         steer.z -= Math.max(0, Math.abs(position.z) - bound.z + 0.2) * Math.sign(position.z) * 3;
@@ -178,6 +210,10 @@ export function createFish(uniforms: Uniforms, count: number) {
         const next = speed > top ? Math.max(top, speed - dt * 2.5) : Math.max(speed, 0.1);
         velocity.multiplyScalar(next / Math.max(speed, 1e-4));
         position.addScaledVector(velocity, dt);
+        if (eye) {
+          const gap = away.copy(position).sub(eye).length();
+          if (gap < POLITE && gap > 0) position.addScaledVector(away, POLITE / gap - 1);
+        }
         position.x = THREE.MathUtils.clamp(position.x, -bound.x, bound.x);
         position.z = THREE.MathUtils.clamp(position.z, -bound.z, bound.z);
         position.y = THREE.MathUtils.clamp(position.y, 0.75, FULL - (meal ? 0.03 : 0.08));

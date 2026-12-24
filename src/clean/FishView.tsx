@@ -8,9 +8,11 @@ export function FishView({ active, stains }: { active: boolean; stains: () => HT
   const viewRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef<HTMLDivElement>(null);
+  const veilRef = useRef<HTMLDivElement>(null);
   const [swim, setSwim] = useState<Swim>();
   const [failed, setFailed] = useState(() => !hasWebGL());
   const [moved, setMoved] = useState(false);
+  const [wasted, setWasted] = useState<number | null>(null);
 
   useEffect(() => {
     if (failed) return;
@@ -21,7 +23,7 @@ export function FishView({ active, stains }: { active: boolean; stains: () => HT
     let made: Swim | undefined;
     let gone = false;
     import('./swim')
-      .then(({ createSwim }) => (gone ? undefined : createSwim(viewRef.current!, canvas, stickRef.current!, () => setMoved(true))))
+      .then(({ createSwim }) => (gone ? undefined : createSwim({ view: viewRef.current!, canvas, stick: stickRef.current!, veil: veilRef.current! }, () => setMoved(true), setWasted)))
       .then((created) => {
         made = created;
         if (gone) made?.destroy();
@@ -59,16 +61,34 @@ export function FishView({ active, stains }: { active: boolean; stains: () => HT
       aria-label="Inside the fish tank. Arrow keys swim, space goes up, shift goes down. Press Tab to leave."
       className={`absolute inset-0 touch-none select-none bg-surface ${active ? '' : 'invisible'}`}
     >
-      <div ref={hostRef} className={`absolute inset-0 transition-opacity duration-500 ${swim ? '' : 'opacity-0'}`} />
+      <div
+        ref={hostRef}
+        className={`absolute inset-0 transition duration-700 ${swim ? '' : 'opacity-0'} ${wasted ? 'brightness-[0.7] contrast-125 grayscale' : ''}`}
+      />
+      {/* The edges of what a fish can see. */}
+      <div aria-hidden="true" className={`pointer-events-none absolute inset-0 bg-[radial-gradient(farthest-corner,transparent_55%,rgba(6,34,28,0.32))] ${swim ? '' : 'opacity-0'}`} />
+      <div ref={veilRef} aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-0" />
       <div
         ref={stickRef}
         aria-hidden="true"
-        className="absolute bottom-4 left-4 hidden h-28 w-28 touch-none place-items-center rounded-full border-2 border-[rgba(247,247,242,0.7)] bg-[rgba(10,30,24,0.3)] [@media(pointer:coarse)]:grid"
+        className={`absolute bottom-4 left-4 hidden h-28 w-28 touch-none place-items-center rounded-full border-2 border-[rgba(247,247,242,0.7)] bg-[rgba(10,30,24,0.3)] [@media(pointer:coarse)]:grid ${wasted ? 'opacity-0' : ''}`}
       >
         <div className="h-14 w-14 rounded-full bg-[rgba(247,247,242,0.92)] shadow-lg" />
       </div>
+      {wasted && (
+        <div className="wasted pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="w-full bg-[linear-gradient(90deg,transparent,rgba(0,0,0,0.72)_22%,rgba(0,0,0,0.72)_78%,transparent)] py-4 text-center md:py-7">
+            <p role="status" className="wasted-word font-display text-6xl font-extrabold uppercase leading-none text-[#c9252d] md:text-8xl">
+              Wasted
+            </p>
+            <p aria-hidden="true" className="mt-2 font-medium tabular-nums text-[#f7f7f2] md:mt-4 md:text-lg">
+              Respawning in {wasted}
+            </p>
+          </div>
+        </div>
+      )}
       <p
-        className={`pointer-events-none absolute left-1/2 top-6 w-max max-w-[94%] -translate-x-1/2 rounded-lg bg-page px-4 py-2.5 text-center transition-opacity duration-300 md:text-lg ${moved && swim ? 'opacity-0' : ''}`}
+        className={`pointer-events-none absolute left-1/2 top-[4.25rem] w-max sm:top-6 max-w-[94%] -translate-x-1/2 rounded-lg bg-page px-4 py-2.5 text-center transition-opacity duration-300 md:text-lg ${moved && swim ? 'opacity-0' : ''}`}
       >
         {failed && "Your browser can't draw this one, sorry."}
         {!failed && !swim && 'Getting in...'}

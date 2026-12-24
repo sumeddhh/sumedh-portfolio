@@ -19,15 +19,29 @@ interface Bead { x: number; y: number; r: number; pace: number; life: number }
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+/** Seconds a new size has to hold before the stains are painted again. Until then the old ones are stretched. */
+const SETTLE = 0.2;
+/** Stains grow too slowly to see, so they're only drawn again every so many frames while nobody is wiping. */
+const LAZY = 8;
+
 /**
- * `dirt` is the only record of how stained the glass is, 0 to 1 per cell. Every frame it is written to a tiny
- * canvas, stretched over the glass, and used to cut the finished stain pictures. Nothing is ever read back.
+ * `dirt` is the only record of how stained the glass is, 0 to 1 per cell. The stains have a canvas of their own,
+ * and only cells that changed are written to it, pixel by pixel. No canvas is ever drawn into another one:
+ * iPhones can pick up the wrong version of a canvas that keeps changing, which makes the stains flicker.
  */
-export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWipe: () => void) {
-  const newLayer = () => document.createElement('canvas').getContext('2d')!;
-  const ctx = canvas.getContext('2d')!;
-  const layer = newLayer();
-  const grid = newLayer();
+export function createGlass(glass: HTMLElement, onWipe: () => void) {
+  const addLayer = () => {
+    const layer = document.createElement('canvas');
+    layer.className = 'absolute inset-0 h-full w-full';
+    glass.append(layer);
+    return layer.getContext('2d')!;
+  };
+  // Back to front.
+  const behind = addLayer();
+  const stained = addLayer();
+  const sheen = addLayer();
+  const ctx = addLayer();
+  const canvas = ctx.canvas;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const drawFish = createFish();
   const sponge = new Image();
@@ -43,8 +57,16 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   /** Where the glass is still wet from the last wipe. */
   let wet = new Float32Array(0);
   let rough = new Float32Array(0);
-  let pixels: ImageData;
+  /** Cells to draw again. */
+  let stale = new Uint8Array(0);
+  /** How much of the film and of the runs shows in each cell. */
+  let filmShown = new Float32Array(0);
+  let runsShown = new Float32Array(0);
+  let sheenPixels: ImageData;
+  let stainPixels: ImageData;
   let stains: ReturnType<typeof paintStains>;
+  let shape = 0;
+  let resizedAt = 0;
   let marks: Mark[] = [];
   let growing: { mark: Mark; age: number }[] = [];
   let crumbs: Crumb[] = [];
@@ -59,6 +81,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   let last = 0;
   let frame = 0;
   let paused = false;
+  let frames = 0;
 
   const fingers = new Map<number, { x: number; y: number }>();
   const held = new Set<string>();
@@ -73,6 +96,12 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     return sum / dirt.length;
   };
 
+  const setDirt = (i: number, value: number) => {
+    if (dirt[i] === value) return;
+    dirt[i] = value;
+    stale[i] = 1;
+  };
+
   /** Adds dirt in an ellipse, up to `most`. The higher `edge`, the harder its outline. */
   const deposit = (x: number, y: number, rx: number, ry: number, amount: number, edge: number, most: number) => {
     const right = Math.min(cols - 1, Math.ceil((x + rx) / CELL));
@@ -82,7 +111,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
         const inside = 1 - Math.hypot(((col + 0.5) * CELL - x) / rx, ((row + 0.5) * CELL - y) / ry);
         if (inside <= 0) continue;
         const i = row * cols + col;
-        dirt[i] = Math.max(dirt[i], Math.min(most, dirt[i] + amount * Math.min(1, inside * edge)));
+        setDirt(i, Math.max(dirt[i], Math.min(most, dirt[i] + amount * Math.min(1, inside * edge))));
       }
     }
   };
@@ -142,7 +171,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
         if (strength <= 0) continue;
         const i = row * cols + col;
         removed += dirt[i] * strength;
-        dirt[i] *= 1 - strength;
+        setDirt(i, dirt[i] * (1 - strength));
         wet[i] = Math.max(wet[i], strength);
       }
     }
@@ -187,16 +216,27 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     h = height;
     unit = unitOf(w, h);
     ratio = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
-    canvas.width = layer.canvas.width = Math.round(w * ratio);
-    canvas.height = layer.canvas.height = Math.round(h * ratio);
-    grid.canvas.width = cols = Math.ceil(w / CELL);
-    grid.canvas.height = rows = Math.ceil(h / CELL);
-    pixels = grid.createImageData(cols, rows);
-    pixels.data.fill(255);
-    rough = Float32Array.from({ length: cols * rows }, Math.random);
-    wet = new Float32Array(cols * rows);
-    dirt = new Float32Array(cols * rows);
-    marks = createMarks(w, h);
+    for (const each of [behind, stained, ctx]) {
+      each.canvas.width = Math.round(w * ratio);
+      each.canvas.height = Math.round(h * ratio);
+    }
+    sheen.canvas.width = cols = Math.ceil(w / CELL);
+    sheen.canvas.height = rows = Math.ceil(h / CELL);
+    sheenPixels = sheen.createImageData(cols, rows);
+    sheenPixels.data.fill(255);
+    stainPixels = stained.createImageData(stained.canvas.width, stained.canvas.height);
+    const cells = cols * rows;
+    rough = Float32Array.from({ length: cells }, Math.random);
+    wet = new Float32Array(cells);
+    dirt = new Float32Array(cells);
+    filmShown = new Float32Array(cells);
+    runsShown = new Float32Array(cells);
+    stale = new Uint8Array(cells).fill(1);
+    // A slightly different size keeps the same stains. Turning the phone needs new ones to fill the shape.
+    if (!shape || Math.abs(Math.log(w / h / shape)) > 0.3) {
+      shape = w / h;
+      marks = createMarks(w, h);
+    }
     stains = paintStains(marks, w, h, ratio);
     growing = [];
     beads = [];
@@ -242,7 +282,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     shine = Math.min(1, shine + dt / 1.3);
     // Fish get a little excited about it too.
     if (!calm.matches) clock += dt * (1 + 5 * Math.sin(Math.PI * shine));
-    if (spotless && rested < 1) for (let i = 0; i < dirt.length; i++) dirt[i] = Math.max(0, dirt[i] - dt * 2);
+    if (spotless && rested < 1) for (let i = 0; i < dirt.length; i++) setDirt(i, Math.max(0, dirt[i] - dt * 2));
 
     rested += dt;
     if (rested > REST && dirty < FULL) {
@@ -324,35 +364,99 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     ctx.fillRect(0, 0, w, h);
   };
 
-  /** Writes one value per cell as white with that alpha. */
-  const fillGrid = (alpha: (i: number) => number) => {
-    for (let i = 0; i < dirt.length; i++) pixels.data[i * 4 + 3] = Math.min(1, Math.max(0, alpha(i))) * 255;
-    grid.putImageData(pixels, 0, 0);
+  /** Redraws the stains in every stale cell, and tells the screen about the box around them. */
+  const drawStains = () => {
+    let left = cols;
+    let right = -1;
+    let top = rows;
+    let bottom = -1;
+    for (let i = 0; i < stale.length; i++) {
+      if (!stale[i]) continue;
+      filmShown[i] = Math.max(0, (dirt[i] - RUN) / (1 - RUN));
+      // Rough spots catch lime first, so a run doesn't end in a blur.
+      runsShown[i] = Math.min(1, Math.max(0, (dirt[i] / RUN) * 1.4 - rough[i] * 0.4));
+      const col = i % cols;
+      const row = (i - col) / cols;
+      left = Math.min(left, col);
+      right = Math.max(right, col);
+      top = Math.min(top, row);
+      bottom = Math.max(bottom, row);
+    }
+    if (right < 0) return;
+    // Cells blend into their neighbours, so those change too.
+    left = Math.max(0, left - 1);
+    right = Math.min(cols - 1, right + 1);
+    top = Math.max(0, top - 1);
+    bottom = Math.min(rows - 1, bottom + 1);
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) if (touchesStale(col, row)) drawCell(col, row);
+    }
+    stale.fill(0);
+    const size = CELL * ratio;
+    const x = Math.floor(left * size);
+    const y = Math.floor(top * size);
+    stained.putImageData(stainPixels, 0, 0, x, y, Math.ceil((right + 1) * size) - x, Math.ceil((bottom + 1) * size) - y);
   };
 
-  /** Draws a picture of stains, but only where `alpha` lets it through. */
-  const drawStains = (onto: CanvasRenderingContext2D, picture: HTMLCanvasElement, alpha: (i: number) => number) => {
-    fillGrid(alpha);
-    layer.globalCompositeOperation = 'copy';
-    layer.drawImage(picture, 0, 0);
-    layer.globalCompositeOperation = 'destination-in';
-    layer.drawImage(grid.canvas, 0, 0, layer.canvas.width, layer.canvas.height);
-    onto.drawImage(layer.canvas, 0, 0, w, h);
+  const touchesStale = (col: number, row: number) => {
+    for (let y = Math.max(0, row - 1); y <= Math.min(rows - 1, row + 1); y++) {
+      for (let x = Math.max(0, col - 1); x <= Math.min(cols - 1, col + 1); x++) if (stale[y * cols + x]) return true;
+    }
+    return false;
   };
 
-  const drawAllStains = (onto: CanvasRenderingContext2D) => {
-    drawStains(onto, stains.film, (i) => (dirt[i] - RUN) / (1 - RUN));
-    // Rough spots catch lime first, so a run doesn't end in a blur.
-    drawStains(onto, stains.runs, (i) => (dirt[i] / RUN) * 1.4 - rough[i] * 0.4);
+  const drawCell = (col: number, row: number) => {
+    const size = CELL * ratio;
+    const { width, height, data } = stainPixels;
+    const film = stains.film.data;
+    const runs = stains.runs.data;
+    const endY = Math.min(height, Math.floor((row + 1) * size));
+    const endX = Math.min(width, Math.floor((col + 1) * size));
+    for (let y = Math.floor(row * size); y < endY; y++) {
+      const down = Math.min(rows - 1, Math.max(0, (y + 0.5) / size - 0.5));
+      const rowA = Math.floor(down);
+      const rowB = Math.min(rows - 1, rowA + 1);
+      const ty = down - rowA;
+      for (let x = Math.floor(col * size); x < endX; x++) {
+        const over = Math.min(cols - 1, Math.max(0, (x + 0.5) / size - 0.5));
+        const colA = Math.floor(over);
+        const colB = Math.min(cols - 1, colA + 1);
+        const tx = over - colA;
+        // How much each of the four nearest cells counts for this pixel.
+        const a = rowA * cols + colA;
+        const b = rowA * cols + colB;
+        const c = rowB * cols + colA;
+        const d = rowB * cols + colB;
+        const wa = (1 - tx) * (1 - ty);
+        const wb = tx * (1 - ty);
+        const wc = (1 - tx) * ty;
+        const wd = tx * ty;
+        const i = (y * width + x) * 4;
+        const front = (runs[i + 3] / 255) * (runsShown[a] * wa + runsShown[b] * wb + runsShown[c] * wc + runsShown[d] * wd);
+        const back = (film[i + 3] / 255) * (filmShown[a] * wa + filmShown[b] * wb + filmShown[c] * wc + filmShown[d] * wd) * (1 - front);
+        const alpha = front + back;
+        data[i + 3] = alpha * 255;
+        if (!alpha) continue;
+        for (let k = i; k < i + 3; k++) data[k] = (runs[k] * front + film[k] * back) / alpha;
+      }
+    }
+  };
+
+  /** One pixel per cell. The browser stretches it over the glass, which also makes it soft. */
+  const drawSheen = () => {
+    for (let i = 0; i < wet.length; i++) sheenPixels.data[i * 4 + 3] = wet[i] * wet[i] * 0.3 * (1 - dirt[i]) * 255;
+    sheen.putImageData(sheenPixels, 0, 0);
   };
 
   const draw = () => {
+    behind.setTransform(ratio, 0, 0, ratio, 0, 0);
+    behind.clearRect(0, 0, w, h);
+    drawFish(behind, w, h, unit, clock);
+    if (rested < 1 || beads.length || frames++ % LAZY === 0) drawStains();
+    drawSheen();
+
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    drawFish(ctx, w, h, unit, clock);
-    drawAllStains(ctx);
-    fillGrid((i) => wet[i] * wet[i] * 0.3 * (1 - dirt[i]));
-    ctx.drawImage(grid.canvas, 0, 0, w, h);
     beads.forEach(drawBead);
     ctx.fillStyle = '#f4f3ea';
     for (const { x, y, size, life } of crumbs) {
@@ -373,6 +477,11 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
     last = now;
     if (paused) return;
+    if (resizedAt && now - resizedAt > SETTLE * 1000) {
+      resizedAt = 0;
+      resize();
+      frames = 0;
+    }
     update(dt);
     draw();
   };
@@ -417,37 +526,32 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('pointerleave', onLeave);
-  glass.addEventListener('keydown', onKeyDown);
-  glass.addEventListener('keyup', onKeyUp);
-  glass.addEventListener('blur', onBlur);
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(() => (resizedAt = performance.now()));
   observer.observe(canvas);
   resize();
   frame = requestAnimationFrame(tick);
 
   return {
+    press: onKeyDown,
+    release: onKeyUp,
+    letGo: onBlur,
     pause(on: boolean) {
       paused = on;
     },
-    /** A picture of what is still on the glass, to look at from the other side. */
+    /** What is still on the glass, to look at from the other side. */
     picture() {
-      const copy = newLayer();
-      copy.canvas.width = Math.max(1, w);
-      copy.canvas.height = Math.max(1, h);
-      if (w) drawAllStains(copy);
-      return copy.canvas;
+      drawStains();
+      return stained.canvas;
     },
     destroy() {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      for (const each of [behind, stained, sheen, ctx]) each.canvas.remove();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onUp);
       canvas.removeEventListener('pointerleave', onLeave);
-      glass.removeEventListener('keydown', onKeyDown);
-      glass.removeEventListener('keyup', onKeyUp);
-      glass.removeEventListener('blur', onBlur);
     },
   };
 }

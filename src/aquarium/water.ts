@@ -72,7 +72,7 @@ export function createWater(uniforms: Uniforms) {
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uNight;
+        uniform float uTime, uNight, uLevel;
         varying vec3 vW;
         ${RIPPLES}
         void main() {
@@ -87,6 +87,19 @@ export function createWater(uniforms: Uniforms) {
           vec3 day = mix(vec3(0.55, 0.76, 0.70), vec3(0.95, 0.98, 0.96), fresnel) + glint * 0.4;
           vec3 night = mix(vec3(0.10, 0.34, 0.28), vec3(0.62, 0.93, 0.82), clamp(fresnel * 0.7 + bar * 0.6, 0.0, 1.0));
           float alpha = mix(0.24 + fresnel * 0.45 + glint * 0.2, 0.26 + fresnel * 0.35 + bar * 0.32, uNight);
+          #ifdef CLOSE_UP
+            // From below you only see out through a round window overhead. Around it the surface is a wobbly mirror.
+            if (cameraPosition.y < uLevel) {
+            vec2 wave = slope(vW.xz * 3.4) * 1.5 + slope(vW.zx * 7.1 + 4.0) * 0.6;
+            float steep = abs(dot(normalize(vec3(-wave.x, 1.0, -wave.y)), V));
+            float window = smoothstep(0.52, 0.74, steep);
+            float crest = smoothstep(0.1, 0.0, abs(steep - 0.6));
+            float lamp = smoothstep(0.5, 0.1, abs(vW.z + wave.y * 2.0)) * window;
+            day = mix(vec3(0.42, 0.70, 0.62), vec3(0.93, 0.99, 0.96), window * 0.75 + crest * 0.35);
+            night = mix(vec3(0.03, 0.15, 0.12), vec3(0.50, 0.86, 0.74), crest * 0.5 + lamp * 0.6);
+            alpha = mix(0.82, 0.34, window) + crest * 0.12;
+            }
+          #endif
           gl_FragColor = vec4(mix(day, night, uNight), alpha);
           #include <colorspace_fragment>
         }

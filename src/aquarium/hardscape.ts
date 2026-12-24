@@ -141,7 +141,17 @@ export function createHardscape(uniforms: Uniforms, clip: THREE.Plane[], detail:
     {
       key: 'stone',
       // Seen from inside, a cut stone reads as a solid flat face.
-      color: 'diffuseColor.rgb *= 0.72 + 0.42 * grains((vTank.xy + vTank.z * 0.7) * 70.0); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.30, 0.32, 0.31) * (0.85 + 0.15 * grains(vTank.xy * 26.0));',
+      color: /* glsl */ `
+        diffuseColor.rgb *= 0.72 + 0.42 * grains((vTank.xy + vTank.z * 0.7) * 70.0);
+        #ifdef CLOSE_UP
+          // Laid on from whichever side the stone faces, or it would smear.
+          vec3 face = abs(cross(dFdx(vTank), dFdy(vTank)));
+          vec2 grit = (face.y > max(face.x, face.z) ? vTank.xz : face.x > face.z ? vTank.zy : vTank.xy) * 200.0;
+          float gritty = 1.0 - smoothstep(0.25, 0.9, length(fwidth(vTank)) * 200.0);
+          diffuseColor.rgb *= 1.0 + gritty * (grains(grit) * 0.75 - 0.52);
+        #endif
+        if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.30, 0.32, 0.31) * (0.85 + 0.15 * grains(vTank.xy * 26.0));
+      `,
     },
   );
   const woodMaterial = patch(

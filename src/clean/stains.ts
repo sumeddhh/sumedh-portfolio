@@ -19,9 +19,22 @@ const GRAIN = 256;
 
 export const unitOf = (w: number, h: number) => Math.sqrt(w * h);
 
-const between = (min: number, max: number) => min + Math.random() * (max - min);
+/** Starts over before every painting, so the same marks always come out as the same picture. */
+let random = Math.random;
+function reseed(seed: number) {
+  let a = seed;
+  random = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const between = (min: number, max: number) => min + random() * (max - min);
 
 export function createMarks(w: number, h: number): Mark[] {
+  random = Math.random;
   const unit = unitOf(w, h);
   const across = w / unit;
   const down = h / unit;
@@ -31,8 +44,8 @@ export function createMarks(w: number, h: number): Mark[] {
   // Most runs start where the water stops. The rest start wherever a drop once sat.
   const runs = Math.round(across * 74);
   for (let i = 0; i < runs; i++) {
-    const y = Math.random() < 0.62 ? between(0.03, 0.2) : between(0.2, 0.62);
-    add('run', (i + between(-0.4, 1.4)) / runs, y, between(0.008, 0.013), (1 - y) * down * (0.2 + Math.random() ** 1.4 * 0.8));
+    const y = random() < 0.62 ? between(0.03, 0.2) : between(0.2, 0.62);
+    add('run', (i + between(-0.4, 1.4)) / runs, y, between(0.008, 0.013), (1 - y) * down * (0.2 + random() ** 1.4 * 0.8));
   }
   // Evaporation leaves a line at every level the water rested, mostly just under the top.
   const tides = Math.round(down * 11);
@@ -66,8 +79,9 @@ function newCanvas(w: number, h: number) {
 function speckle(w: number, h: number, alpha: (random: number) => number) {
   const [canvas, ctx] = newCanvas(w, h);
   const image = ctx.createImageData(canvas.width, canvas.height);
+  reseed(canvas.width);
   for (let i = 0; i < image.data.length; i += 4) {
-    image.data.set([244, 243, 234, alpha(Math.random()) * 255], i);
+    image.data.set([244, 243, 234, alpha(random()) * 255], i);
   }
   ctx.putImageData(image, 0, 0);
   return canvas;
@@ -130,6 +144,7 @@ function paintFilm(marks: Mark[], w: number, h: number, ratio: number) {
   for (const [wide, tall, strength] of [[110, 130, 0.5], [26, 210, 0.36], [7, 260, 0.3], [2.5, 90, 0.2], [3, 3, 0.16]]) {
     ctx.drawImage(speckle(w / wide + 2, h / tall + 2, (n) => n * strength), 0, 0, w + wide * 2, h + tall * 2);
   }
+  reseed(1);
   for (const mark of marks) {
     if (mark.kind !== 'tide') continue;
     const length = mark.length * unit;
@@ -142,27 +157,28 @@ function paintFilm(marks: Mark[], w: number, h: number, ratio: number) {
   // Crumbs packed into a thin crust along the waterline.
   const crumbs = Math.round((w / unit) * 5200);
   for (let i = 0; i < crumbs; i++) {
-    const spread = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-    const x = Math.random() * w;
+    const spread = (random() + random() + random() - 1.5) / 1.5;
+    const x = random() * w;
     ctx.fillStyle = `rgba(${CHALK}, ${between(0.2, 0.85)})`;
     ctx.beginPath();
-    ctx.arc(x, WATERLINE * h + spread * unit * (0.016 + 0.008 * Math.sin(x * 0.03)), (0.0006 + Math.random() ** 3 * 0.0018) * unit, 0, Math.PI * 2);
+    ctx.arc(x, WATERLINE * h + spread * unit * (0.016 + 0.008 * Math.sin(x * 0.03)), (0.0006 + random() ** 3 * 0.0018) * unit, 0, Math.PI * 2);
     ctx.fill();
   }
   powder(ctx, w, h, 0.45);
   addDepth(canvas, ctx, w, h);
-  return canvas;
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 function paintRuns(marks: Mark[], w: number, h: number, ratio: number) {
   const unit = unitOf(w, h);
   const [canvas, ctx] = newCanvas(w * ratio, h * ratio);
   ctx.scale(ratio, ratio);
+  reseed(2);
   for (const mark of marks) {
     if (mark.kind !== 'run') continue;
     const length = mark.length * unit;
     // A few heavy ones, and a lot that are barely there.
-    const weight = 0.25 + Math.random() ** 1.6 * 0.75;
+    const weight = 0.25 + random() ** 1.6 * 0.75;
     trace(ctx, mark, w, h, 0, 0, length, Math.max(1.2, unit * 0.0068 * weight), 0.5 + weight * 0.5);
     for (let i = 0; i < 2; i++) {
       const start = length * between(0, 0.4);
@@ -172,10 +188,10 @@ function paintRuns(marks: Mark[], w: number, h: number, ratio: number) {
   }
   powder(ctx, w, h, 0.35);
   addDepth(canvas, ctx, w, h);
-  return canvas;
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** The glass at its worst. Only the parts of this that have grown back are ever shown. */
+/** The glass at its worst, as pixels. Only the parts of this that have grown back are ever shown. */
 export const paintStains = (marks: Mark[], w: number, h: number, ratio: number) => ({
   film: paintFilm(marks, w, h, ratio),
   runs: paintRuns(marks, w, h, ratio),

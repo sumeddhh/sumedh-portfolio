@@ -18,6 +18,7 @@ function speck(length: number, width: number, droop: number, base: string, tip: 
   const to = new THREE.Color(tip);
   const half = from.clone().lerp(to, 0.6);
   geometry.setAttribute('color', new THREE.Float32BufferAttribute([from, half, half, to].flatMap((c) => c.toArray()), 3));
+  geometry.setAttribute('aLeaf', new THREE.Float32BufferAttribute([0, 0, -1, 0.55, 1, 0.55, 0, 1], 2));
   geometry.setIndex([0, 2, 1, 1, 2, 3]);
   geometry.computeVertexNormals();
   return geometry;
@@ -27,6 +28,7 @@ function speck(length: number, width: number, droop: number, base: string, tip: 
 function leaf(length: number, width: number, droop: number, segments: number, base: string, tip: string, round = 0.5) {
   const positions: number[] = [];
   const colors: number[] = [];
+  const across: number[] = [];
   const index: number[] = [];
   const from = new THREE.Color(base);
   const to = new THREE.Color(tip);
@@ -39,6 +41,7 @@ function leaf(length: number, width: number, droop: number, segments: number, ba
     const y = t * length * Math.cos(droop * t * 0.7);
     const z = Math.sin(droop * t) * length * t * 0.6;
     positions.push(-half, y, z + half * 0.35, 0, y, z, half, y, z + half * 0.35);
+    across.push(-1, t, 0, t, 1, t);
     color.copy(from).lerp(to, t);
     for (let k = 0; k < 3; k++) color.toArray(colors, colors.length);
     if (i === segments) continue;
@@ -48,6 +51,7 @@ function leaf(length: number, width: number, droop: number, segments: number, ba
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('aLeaf', new THREE.Float32BufferAttribute(across, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -78,6 +82,7 @@ function stem(base: string, tip: string, seed: number) {
   stalk.deleteAttribute('uv');
   const stalkColor = from.clone().multiplyScalar(0.8);
   stalk.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: stalk.attributes.position.count }, () => stalkColor.toArray()).flat(), 3));
+  stalk.setAttribute('aLeaf', new THREE.Float32BufferAttribute(new Float32Array(stalk.attributes.position.count * 2).fill(1), 2));
   parts.push(stalk);
   for (let n = 1; n <= nodes; n++) {
     const t = n / nodes;
@@ -131,9 +136,21 @@ interface Spot {
   tone: number;
 }
 
-const GROW_HEAD = 'attribute float aDelay; attribute float aSeed;';
+const GROW_HEAD = 'attribute float aDelay; attribute float aSeed; attribute vec2 aLeaf; varying vec2 vLeaf;';
+/** A rib, side veins and a darker edge. They fade out before they get too small to draw. */
+const VEINS = /* glsl */ `
+  #ifdef CLOSE_UP
+    float side = abs(vLeaf.x);
+    float vein = vLeaf.y * 11.0 - side * 1.3;
+    float near = 1.0 - smoothstep(0.12, 0.4, fwidth(vein));
+    float rib = 1.0 - smoothstep(0.03, 0.12, side);
+    float veins = smoothstep(0.8, 1.0, 0.5 + 0.5 * sin(vein * 6.283));
+    diffuseColor.rgb *= 1.0 + near * (max(rib * 0.5, veins * 0.22) - smoothstep(0.75, 1.0, side) * 0.16);
+  #endif
+`;
 // Heads for the light first, then thickens; keeps filling out after growth passes 1.
 const grow = (sway: number) => /* glsl */ `
+  vLeaf = aLeaf;
   float g = smoothstep(aDelay, aDelay + 0.45, uGrowth);
   float lush = clamp((uGrowth - 1.0) * 2.0, 0.0, 1.0);
   transformed *= vec3(sqrt(g), g, sqrt(g)) * mix(vec3(0.82, 0.74, 0.82), vec3(1.0), lush);
@@ -149,7 +166,7 @@ function plant(geometry: THREE.BufferGeometry, spots: Spot[], uniforms: Uniforms
   const material = patch(
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, clippingPlanes: clip }),
     uniforms,
-    { key, vertexHead: GROW_HEAD, vertex },
+    { key, vertexHead: GROW_HEAD, vertex, fragmentHead: 'varying vec2 vLeaf;', color: VEINS },
   );
   const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
   const random = seeded(spots.length);

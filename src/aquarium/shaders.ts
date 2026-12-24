@@ -109,7 +109,13 @@ export function patch<T extends THREE.Material>(material: T, uniforms: Uniforms,
         '#include <opaque_fragment>',
         `float under = uLevel > 0.05 ? smoothstep(uLevel + 0.01, uLevel - 0.03, vTank.y) : 0.0;
         float below = max(uLevel - vTank.y, 0.0);
-        outgoingLight *= 1.0 + under * caustics(vTank.xz * 2.6 + vTank.y * 0.7) * mix(0.18, 0.22, uNight) * ${options.ripples ?? '1.0'};
+        #ifdef CLOSE_UP
+          // Finer and brighter, and only on what faces the light.
+          float lit = smoothstep(-0.1, 0.7, inverseTransformDirection(normal, viewMatrix).y);
+          outgoingLight *= 1.0 + under * lit * caustics(vTank.xz * 4.6 + vTank.y * 0.9) * mix(1.0, 1.2, uNight) * ${options.ripples ?? '1.0'};
+        #else
+          outgoingLight *= 1.0 + under * caustics(vTank.xz * 2.6 + vTank.y * 0.7) * mix(0.18, 0.22, uNight) * ${options.ripples ?? '1.0'};
+        #endif
         outgoingLight *= mix(vec3(1.0), exp(-below * vec3(0.20, 0.055, 0.09)), under);
         #include <opaque_fragment>`,
       );

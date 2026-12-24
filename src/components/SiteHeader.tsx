@@ -1,4 +1,4 @@
-import { Menu, MessageCircle, X } from 'lucide-react';
+import { Fish, Menu, MessageCircle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { openChat } from '../lib/chat';
 import { ThemeToggle } from './ThemeToggle';
@@ -36,12 +36,12 @@ export function SiteHeader() {
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-6 focus:top-4 focus:z-10 focus:bg-page focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <div className="shell flex h-[4.5rem] items-center justify-between gap-6">
+      <div className="shell flex h-[4.5rem] items-center justify-between gap-2 lg:gap-6">
         <a href="/" className="font-semibold tracking-tight">
           Sumedh Bajracharya
         </a>
 
-        <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-6 md:flex lg:gap-8">
           {LINKS.map(({ label, href }) => (
             <a
               key={label}
@@ -54,11 +54,14 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="-mr-2 flex items-center gap-1">
+        <div className="-mr-2 flex items-center md:gap-1 max-md:[&>*]:w-10">
           <button type="button" onClick={openChat} className="icon-btn gap-2 lg:w-auto lg:px-4" aria-label="Talk to AI">
             <MessageCircle size={19} />
             <span className="hidden text-[0.9375rem] font-medium lg:inline">Talk to AI</span>
           </button>
+          <a href="/clean" className="icon-btn" aria-label="Play with my fish tank" title="Play with my fish tank">
+            <Fish size={20} />
+          </a>
           <ThemeToggle />
           <button
             type="button"
