@@ -7,7 +7,7 @@ const SITE = 'https://www.sumedhbajracharya.com.np';
 
 const PAGES: Record<string, { title: string; description: string }> = {
   '/blog': { title: 'Blog', description: 'Notes on software engineering, product architecture and AI by Sumedh Bajracharya.' },
-  '/clean': { title: 'Clean the glass', description: 'The water at home is hard, so my fish tank gets stains on the glass. Wipe them off.' },
+  '/clean': { title: 'Clean the glass', description: 'The water at home is hard, so my fish tank gets stains on the glass. Wipe them off, or swim around inside as one of the fish.' },
   ...Object.fromEntries(POSTS.map(({ slug, title, excerpt }) => [`/blog/${slug}`, { title, description: excerpt }])),
 };
 

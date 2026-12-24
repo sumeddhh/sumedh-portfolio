@@ -19,6 +19,6 @@ The AI chat needs a `.env` with `GROQ_API_KEY`, and `TAVILY_API_KEY` if it shoul
 - `src/sections`: the home page, one file per section
 - `src/aquarium`: the tank. `story.ts` holds what it looks like in each section, `timeline.ts` ties that to scroll
 - `src/blog`: blog list and article page. The posts are Markdown in `posts.ts`
-- `src/clean`: the stained tank you can wipe at `/clean`, in plain 2D canvas
+- `src/clean`: the page at `/clean`. Wiping the glass is plain 2D canvas, swimming around as a fish uses the tank from `src/aquarium`
 - `netlify/functions`: the AI chat
 - `public/aquarium`: still images of the tank, for browsers without WebGL and for `/clean`

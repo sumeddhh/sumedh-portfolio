@@ -58,6 +58,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   let spotless = false;
   let last = 0;
   let frame = 0;
+  let paused = false;
 
   const fingers = new Map<number, { x: number; y: number }>();
   const held = new Set<string>();
@@ -330,22 +331,26 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   };
 
   /** Draws a picture of stains, but only where `alpha` lets it through. */
-  const drawStains = (picture: HTMLCanvasElement, alpha: (i: number) => number) => {
+  const drawStains = (onto: CanvasRenderingContext2D, picture: HTMLCanvasElement, alpha: (i: number) => number) => {
     fillGrid(alpha);
     layer.globalCompositeOperation = 'copy';
     layer.drawImage(picture, 0, 0);
     layer.globalCompositeOperation = 'destination-in';
     layer.drawImage(grid.canvas, 0, 0, layer.canvas.width, layer.canvas.height);
-    ctx.drawImage(layer.canvas, 0, 0, w, h);
+    onto.drawImage(layer.canvas, 0, 0, w, h);
+  };
+
+  const drawAllStains = (onto: CanvasRenderingContext2D) => {
+    drawStains(onto, stains.film, (i) => (dirt[i] - RUN) / (1 - RUN));
+    // Rough spots catch lime first, so a run doesn't end in a blur.
+    drawStains(onto, stains.runs, (i) => (dirt[i] / RUN) * 1.4 - rough[i] * 0.4);
   };
 
   const draw = () => {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
     drawFish(ctx, w, h, unit, clock);
-    drawStains(stains.film, (i) => (dirt[i] - RUN) / (1 - RUN));
-    // Rough spots catch lime first, so a run doesn't end in a blur.
-    drawStains(stains.runs, (i) => (dirt[i] / RUN) * 1.4 - rough[i] * 0.4);
+    drawAllStains(ctx);
     fillGrid((i) => wet[i] * wet[i] * 0.3 * (1 - dirt[i]));
     ctx.drawImage(grid.canvas, 0, 0, w, h);
     beads.forEach(drawBead);
@@ -367,6 +372,7 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
     // No frames run in a hidden tab, and the cap keeps that time from counting when it comes back.
     const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
     last = now;
+    if (paused) return;
     update(dt);
     draw();
   };
@@ -419,16 +425,29 @@ export function createGlass(glass: HTMLElement, canvas: HTMLCanvasElement, onWip
   resize();
   frame = requestAnimationFrame(tick);
 
-  return () => {
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    canvas.removeEventListener('pointerdown', onDown);
-    canvas.removeEventListener('pointermove', onMove);
-    canvas.removeEventListener('pointerup', onUp);
-    canvas.removeEventListener('pointercancel', onUp);
-    canvas.removeEventListener('pointerleave', onLeave);
-    glass.removeEventListener('keydown', onKeyDown);
-    glass.removeEventListener('keyup', onKeyUp);
-    glass.removeEventListener('blur', onBlur);
+  return {
+    pause(on: boolean) {
+      paused = on;
+    },
+    /** A picture of what is still on the glass, to look at from the other side. */
+    picture() {
+      const copy = newLayer();
+      copy.canvas.width = Math.max(1, w);
+      copy.canvas.height = Math.max(1, h);
+      if (w) drawAllStains(copy);
+      return copy.canvas;
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointerleave', onLeave);
+      glass.removeEventListener('keydown', onKeyDown);
+      glass.removeEventListener('keyup', onKeyUp);
+      glass.removeEventListener('blur', onBlur);
+    },
   };
 }

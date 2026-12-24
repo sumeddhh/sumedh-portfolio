@@ -30,6 +30,8 @@ export interface Frame {
   solid: number;
   /** Whether the pointer should attract the fish. */
   lure: boolean;
+  /** Looks through this camera instead of the page's, for swimming inside the tank. The fish come to `lure`. */
+  inside?: { camera: THREE.PerspectiveCamera; lure: THREE.Vector3 | null };
 }
 
 export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
@@ -113,6 +115,8 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
   };
 
   return {
+    scene,
+
     /**
      * Compiles the shaders in the background. Safari can take seconds over this on a first visit,
      * and drawing before it's done freezes the page.
@@ -167,7 +171,7 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
     },
 
     render(frame: Frame) {
-      const { state, night, solid, dt } = frame;
+      const { state, night, solid, dt, inside } = frame;
       time += dt;
       uniforms.uTime.value = time;
       uniforms.uNight.value = night;
@@ -194,10 +198,12 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
       renderer.toneMappingExposure = lerp(1.0, 1.0, night);
       lamp.beam.visible = night > 0.01;
 
-      aim(frame);
-      camera.updateMatrixWorld();
+      if (!inside) {
+        aim(frame);
+        camera.updateMatrixWorld();
+      }
 
-      let lured: THREE.Vector3 | null = null;
+      let lured: THREE.Vector3 | null = inside?.lure ?? null;
       if (frame.lure && state.fish > 0.5) {
         ray.setFromCamera(ndc.set(frame.pointer.x, frame.pointer.y), camera);
         const hit = ray.ray.intersectPlane(plane, lure);
@@ -214,7 +220,7 @@ export function createScene(canvas: HTMLCanvasElement, quality: Quality) {
         shadowed = built;
       }
 
-      renderer.render(scene, camera);
+      renderer.render(scene, inside?.camera ?? camera);
     },
 
     dispose() {
